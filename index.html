@@ -79,8 +79,10 @@ nav.bot button .i{font-size:23px;line-height:1.1;filter:grayscale(.6);opacity:.7
 nav.bot button.on{color:var(--navy);background:var(--lav2)}
 nav.bot button.on .i{filter:none;opacity:1;transform:translateY(-1px) scale(1.08)}
 .fab{position:fixed;right:max(18px,calc(50% - 252px));bottom:calc(84px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:20px;background:linear-gradient(135deg,#8E7CE8,#F29EBE);color:#fff;font-size:30px;font-weight:800;box-shadow:0 8px 22px rgba(142,124,232,.45);z-index:21}
-.ov{position:fixed;inset:0;background:rgba(43,45,91,.35);z-index:50;display:flex;align-items:flex-end;justify-content:center;animation:fi .18s}
-.sheet{background:var(--bg);width:100%;max-width:540px;max-height:92vh;overflow-y:auto;border-radius:28px 28px 0 0;padding:10px 18px calc(22px + env(safe-area-inset-bottom));animation:su .22s ease-out;-webkit-overflow-scrolling:touch}
+body.lock{position:fixed;left:0;right:0;width:100%;overflow:hidden}
+.ov{overscroll-behavior:contain;touch-action:none;position:fixed;inset:0;background:rgba(43,45,91,.35);z-index:50;display:flex;align-items:flex-end;justify-content:center;animation:fi .18s}
+.sheet{touch-action:pan-y;overscroll-behavior:contain;background:var(--bg);width:100%;max-width:540px;max-height:92vh;overflow-y:auto;border-radius:28px 28px 0 0;padding:10px 18px calc(22px + env(safe-area-inset-bottom));animation:su .22s ease-out;-webkit-overflow-scrolling:touch}
+.sheet .sh0{display:flex;justify-content:flex-end;position:sticky;top:-10px;z-index:3;height:0;overflow:visible}.sheet .sh0 .ib{margin-top:-4px;box-shadow:0 2px 8px rgba(43,45,91,.18)}
 .sheet .grab{width:44px;height:5px;border-radius:9px;background:#E2D9D0;margin:0 auto 12px}
 .sheet h2{font-size:22px;margin-bottom:4px}
 .sheet .sh{display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:-10px;background:var(--bg);padding:6px 0 8px;z-index:2}
@@ -145,11 +147,11 @@ a{color:#6650C8;font-weight:800}
    Created by CreanovativeCo
    Data tersimpan di HP (localStorage + IndexedDB untuk foto)
    ========================================================= */
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 /* KODE UNDANGAN — disimpan sebagai "sidik jari" (hash), bukan tulisan asli.
    Untuk mengganti: buka file "buat-kode-undangan.html" di HP/laptop, ketik kode baru,
    lalu salin baris yang dihasilkan dan ganti baris INVITE_HASHES di bawah ini. */
-const INVITE_HASHES = ['d4eac3caa7ece76cd996b30aedd3219b5ae41574925711ea2dbf2e5306b00361'];
+const INVITE_HASHES = ['2ccb90c2380712896f928e0a7fbd86072d51d11ac8b7c59165bb1c296548a309'];
 function sha256(str) {
   const b = new TextEncoder().encode(str), K = [], H = [1779033703,-1150833019,1013904242,-1521486534,1359893119,-1694144372,528734635,1541459225];
   for (let i = 0, n = 2; i < 64; n++) { let p = true; for (let d = 2; d * d <= n; d++) if (n % d === 0) { p = false; break; } if (p) K[i++] = (Math.pow(n, 1 / 3) % 1) * 4294967296 | 0; }
@@ -248,7 +250,7 @@ function pickFile(accept = 'image/*', capture) {
 /* ---------- data model ---------- */
 function newKid(name) {
   return {id:uid(), profile:{name, nick:'', avatar:'🦁', photo:null, birth:'', gender:'', blood:'', allergy:'', shirt:'', shoe:'', hobby:'', dream:'', favFood:'', favColor:'', nis:'', nisn:'', note:''},
-    classes:[], reports:[], agenda:[], schedule:{1:[],2:[],3:[],4:[],5:[],6:[]}, snacks:[], moods:{}, growth:[], achievements:[],
+    classes:[], reports:[], agenda:[], schedule:{1:[],2:[],3:[],4:[],5:[],6:[]}, snacks:[], moods:{}, growth:[], health:[], achievements:[],
     pocket:{daily:0, goals:[]}, checks:{}, customSubjects:[]};
 }
 const kid = () => { const l = kidsList(); return l.find(k => k.id === S.activeKid) || l[0]; };
@@ -467,10 +469,22 @@ function barChart(items, o = {}) {
 const kfmt = v => v >= 1000 ? Math.round(v / 1000) + 'k' : v;
 
 /* ---------- sheet ---------- */
+let lockY = 0;
+function lockBody() { if (document.body.classList.contains('lock')) return; lockY = window.scrollY || 0; document.body.style.top = (-lockY) + 'px'; document.body.classList.add('lock'); }
+function unlockBody() { if (!document.body.classList.contains('lock')) return; document.body.classList.remove('lock'); document.body.style.top = ''; window.scrollTo(0, lockY); }
 function openSheet(html, title, extra = '') {
-  $('layer').innerHTML = `<div class="ov" id="ov" onclick="if(event.target.id==='ov')closeSheet()"><div class="sheet"><div class="grab"></div>${title ? `<div class="sh"><h2>${title}</h2><div class="row">${extra}<button class="ib" onclick="closeSheet()">✕</button></div></div>` : ''}${html}</div></div>`;
+  const prev = document.querySelector('#layer .sheet'); const keep = prev ? prev.scrollTop : 0;
+  $('layer').innerHTML = `<div class="ov" id="ov" onclick="if(event.target.id==='ov')closeSheet()"><div class="sheet" id="sheet"><div class="grab" id="grab"></div>${title ? `<div class="sh"><h2>${title}</h2><div class="row">${extra}<button class="ib" onclick="closeSheet()" aria-label="Tutup">✕</button></div></div>` : `<div class="sh0"><button class="ib" onclick="closeSheet()" aria-label="Tutup">✕</button></div>`}${html}</div></div>`;
+  lockBody(); void keep;
+  const sh = $('sheet'), gr = $('grab'); let y0 = null;
+  const start = e => { y0 = e.touches[0].clientY; };
+  const move = e => { if (y0 === null) return; const dy = e.touches[0].clientY - y0; if (dy > 0) sh.style.transform = 'translateY(' + dy + 'px)'; };
+  const end = e => { if (y0 === null) return; const dy = (e.changedTouches[0].clientY - y0); y0 = null; if (dy > 90) closeSheet(); else sh.style.transform = ''; };
+  gr.style.padding = '10px 0'; gr.style.margin = '-10px auto 2px'; gr.style.backgroundClip = 'content-box';
+  gr.addEventListener('touchstart', start, {passive:true}); gr.addEventListener('touchmove', move, {passive:true}); gr.addEventListener('touchend', end);
+  $('ov').addEventListener('touchmove', e => { if (!e.target.closest('.sheet')) e.preventDefault(); }, {passive:false});
 }
-function closeSheet() { $('layer').innerHTML = ''; }
+function closeSheet() { $('layer').innerHTML = ''; unlockBody(); }
 function avatarHtml(p, size = 44) {
   return `<span class="av" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .58)}px">${p.photo ? `<img src="${p.photo}" alt="">` : esc(p.avatar || '🙂')}</span>`;
 }
@@ -490,7 +504,7 @@ function render() {
 function header(k) {
   const p = k.profile, c = currentClass(k);
   return `<div class="top"><button class="kidbtn" onclick="A.kidSwitch()">${avatarHtml(p)}<div class="grow"><div class="nm">${esc(p.nick || p.name)} <span style="font-size:12px;color:#A9AAC2">▾</span></div><div class="sub">${c ? esc(classLabel(c)) : L('Atur kelas di Sekolahku', 'Set class in My School')}</div></div></button>
-  <div class="row">${fam() ? `<button class="ib" onclick="${isParent() ? 'parentRefresh()' : 'A.family()'}" title="Sync">${syncIcon()}</button>` : ''}<button class="ib" onclick="A.toggleLang()" title="Language">${S.lang === 'en' ? '🇬🇧' : '🇮🇩'}</button></div></div>${isParent() ? `<div class="banner bg-sky" style="margin:4px 16px 0;padding:8px 12px;font-size:12.5px">👀 ${L('Mode Orang Tua — melihat catatan', 'Parent Mode — viewing')} ${esc(p.nick || p.name)} · ${L('bisa menambah tugas, pengingat, nilai & tinggi badan', 'can add tasks, reminders, grades & height')}</div>` : ''}`;
+  <div class="row">${fam() ? `<button class="ib" onclick="${isParent() ? 'parentRefresh()' : 'A.family()'}" title="Sync">${syncIcon()}</button>` : ''}<button class="ib" onclick="A.toggleLang()" title="Language">${S.lang === 'en' ? '🇬🇧' : '🇮🇩'}</button></div></div>${isParent() ? `<div class="banner bg-sky" style="margin:4px 16px 0;padding:8px 12px;font-size:12.5px">👀 ${L('Mode Orang Tua — melihat catatan', 'Parent Mode — viewing')} ${esc(p.nick || p.name)} · ${L('bisa menambah & mengubah catatan buatan sendiri', 'can add & edit your own records')}</div>` : ''}`;
 }
 function nav() {
   const t = [['home','🏠',L('Beranda','Home')],['school','📚',L('Sekolah','School')],['snack','🍡',L('Jajan','Snacks')],['grow','🌱',L('Tumbuh','Growth')],['me','🧒',L('Aku','Me')]];
@@ -540,6 +554,7 @@ function vHome() {
   const snacks = k.snacks.filter(s => s.date === td); const spent = snacks.reduce((a, s) => a + (+s.price || 0), 0);
   let html = `<div class="hero"><span class="spark">${mood ? moodOf(mood)[1] : '☀️'}</span><h1>${greet},<br>${esc(p.nick || p.name.split(' ')[0])}! 👋</h1><p>${fmtDate(td, true)}</p>
   <div class="b8 mt small">${L('Gimana perasaanmu hari ini?', 'How do you feel today?')}</div><div class="moods">${MOODS.map(m => `<button class="mood ${mood === m[0] ? 'on' : ''}" onclick="A.mood('${td}','${m[0]}')">${m[1]}<small>${L(m[2], m[3])}</small></button>`).join('')}</div></div>`;
+  html += healthBanners(k);
   if (overdue.length) html += `<div class="banner bg-coral" onclick="A.tab('school')">⏰ <span>${L(overdue.length + ' tugas lewat tenggat — yuk dicek!', overdue.length + ' overdue task(s) — take a look!')}</span></div>`;
   html += `<div class="card"><div class="hd"><h3>🗓️ ${L('7 hari ke depan', 'Next 7 days')}</h3><button class="link" onclick="A.tab('school')">${L('Semua', 'All')} →</button></div>${soon.length ? soon.slice(0, 6).map(agendaItem).join('') : `<div class="empty"><span class="e">🌤️</span>${L('Belum ada tugas atau ujian. Santai dulu!', 'No tasks or exams yet. Enjoy!')}</div>`}
   <div class="btns mt"><button class="btn soft sm" onclick="A.paste()">📋 ${L('Tempel pesan guru', 'Paste teacher message')}</button><button class="btn ghost sm" onclick="A.agendaForm()">＋ ${L('Tambah', 'Add')}</button></div></div>`;
@@ -662,18 +677,81 @@ function vSnack() {
 }
 const goalSaved = g => (g.deposits || []).reduce((a, d) => a + (+d.amt || 0), 0);
 
+/* ---------- WEEKLY SUMMARY ---------- */
+function weeklyText(kids) {
+  const td = ds(), st = addDays(td, -6), o = U.wk; const en = S.lang === 'en';
+  let t = `📚 *${L('Ringkasan Mingguan', 'Weekly Summary')}*\n🗓️ ${fmtDate(st)} – ${fmtDate(td)}\n`;
+  kids.forEach(k => {
+    const p = k.profile, c = classLabel(currentClass(k));
+    t += `\n${p.photo ? '🧒' : (p.avatar || '🧒')} *${p.nick || p.name}*${c ? ' (' + c.split(' · ')[0] + ')' : ''}\n`;
+    if (o.task) {
+      const wk = k.agenda.filter(a => (a.type === 'task' || a.type === 'exam') && a.date && a.date >= st && a.date <= td);
+      const done = wk.filter(a => a.done), open = wk.filter(a => !a.done);
+      const soon = k.agenda.filter(a => !a.done && a.date && a.date > td && a.date <= addDays(td, 7)).sort((a, b) => a.date.localeCompare(b.date));
+      t += wk.length ? `✅ ${L('Tugas/ujian minggu ini', 'Tasks/exams this week')}: ${done.length}/${wk.length} ${L('selesai', 'done')}\n` : `✅ ${L('Tidak ada tugas/ujian minggu ini', 'No tasks/exams this week')}\n`;
+      open.slice(0, 5).forEach(a => t += `   ⏳ ${a.title || shortSubj(a.subject)} (${fmtDate(a.date)})\n`);
+      if (soon.length) { t += `📌 ${L('7 hari ke depan', 'Next 7 days')}:\n`; soon.slice(0, 5).forEach(a => t += `   • ${(TYPES[a.type] || TYPES.info).e} ${a.title || shortSubj(a.subject)} — ${fmtDate(a.date)}${a.time ? ' ' + a.time : ''}\n`); }
+    }
+    if (o.score) {
+      const sc = k.agenda.filter(a => a.score != null && a.score !== '' && a.date && a.date >= st && a.date <= td);
+      if (sc.length) t += `⭐ ${L('Nilai', 'Scores')}: ${sc.map(a => (shortSubj(a.subject) || a.title) + ' ' + a.score + (a.max && a.max !== 100 ? '/' + a.max : '')).join(', ')}\n`;
+    }
+    if (o.snack) {
+      const sn = k.snacks.filter(x => x.date >= st && x.date <= td); const tot = sn.reduce((a, x) => a + (+x.price || 0), 0); const days = new Set(sn.map(x => x.date)).size;
+      if (sn.length) { const cnt = {}; sn.forEach(x => { const n = x.name.trim(); cnt[n] = (cnt[n] || 0) + 1; }); const top = Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]).join(', ');
+        t += `🍡 ${L('Jajan', 'Snacks')}: ${rp(tot)} (${sn.length}× ${L('dalam', 'over')} ${days} ${L('hari', 'days')}, ${L('rata-rata', 'avg')} ${rp(tot / days)}/${L('hari', 'day')})\n   ${L('Paling sering', 'Most often')}: ${top}\n`; }
+      else t += `🍡 ${L('Jajan: belum ada catatan', 'Snacks: nothing logged')}\n`;
+    }
+    if (o.mood) {
+      const cnt = {}; for (let i = 0; i < 7; i++) { const m = (k.moods || {})[addDays(st, i)]; if (m) cnt[m.m] = (cnt[m.m] || 0) + 1; }
+      const e = Object.entries(cnt).sort((a, b) => b[1] - a[1]); if (e.length) t += `😊 Mood: ${e.map(([m, n]) => (moodOf(m) || ['', '🙂'])[1] + ' ' + n + L('×', '×')).join('  ')}\n`;
+    }
+    if (o.grow) {
+      const g = [...k.growth].sort((a, b) => a.date.localeCompare(b.date)); const lh = [...g].reverse().find(x => x.h), lw = [...g].reverse().find(x => x.w);
+      if (lh || lw) t += `📏 ${L('Terakhir diukur', 'Last measured')}: ${lh ? lh.h + ' cm' : '-'} · ${lw ? lw.w + ' kg' : '-'} (${fmtDate((lh || lw).date)})\n`;
+    }
+    if (o.health) { const due = healthDue(k).filter(x => x.days <= 30); due.slice(0, 3).forEach(x => t += `🩺 ${healthLabel(x.r)}: ${L('kontrol', 'check')} ${dueText(x.days)} (${fmtDate(x.r.next)})\n`); }
+    if (o.save) k.pocket.goals.forEach(g => { const sv = goalSaved(g); t += `🐷 ${g.name}: ${rp(sv)}${g.target ? ' / ' + rp(g.target) + ' (' + Math.min(100, Math.round(sv / g.target * 100)) + '%)' : ''}\n`; });
+  });
+  return t.trim() + '\n\n— BrightKids 🌟';
+}
+
 /* ---------- GROWTH ---------- */
+const MEAS = [['h','📏','Tinggi','Height','cm','#6FB7E8'],['w','⚖️','Berat','Weight','kg','#9E8CEB'],['c','👕','Lingkar dada','Chest','cm','#F2A5C4'],['a','💪','Lingkar lengan atas','Upper arm','cm','#7CCBA8'],['l','👖','Panjang kaki','Leg length','cm','#F4B58A'],['f','👟','Ukuran kaki','Foot length','cm','#8FA6E8']];
+const HEALTH_TYPES = [['eye','👀','Cek mata','Eye check'],['dental','🦷','Cek gigi','Dental check'],['imun','💉','Imunisasi','Vaccination']];
+const htype = t => HEALTH_TYPES.find(x => x[0] === t) || HEALTH_TYPES[0];
+/* pengingat kontrol: catatan dengan tanggal "berikutnya" yang belum disusul catatan baru sejenis */
+function healthDue(k) {
+  const td = ds(); const hl = k.health || [];
+  return hl.filter(r => r.next && !hl.some(o => o.id !== r.id && o.type === r.type && (r.type !== 'imun' || (o.title || '').trim().toLowerCase() === (r.title || '').trim().toLowerCase()) && o.date > r.date))
+    .map(r => ({r, days:diffDays(td, r.next)})).sort((a, b) => a.days - b.days);
+}
+const dueText = d => d < 0 ? L('lewat ' + (-d) + ' hari', (-d) + ' days overdue') : d === 0 ? L('hari ini', 'today') : d === 1 ? L('besok', 'tomorrow') : L(d + ' hari lagi', 'in ' + d + ' days');
+function healthLabel(r) { const t = htype(r.type); return t[1] + ' ' + (r.title && r.type === 'imun' ? r.title : L(t[2], t[3])); }
+function healthBanners(k, nameToo) {
+  return healthDue(k).filter(x => x.days <= 14).slice(0, 3).map(x => `<div class="banner ${x.days < 0 ? 'bg-coral' : 'bg-peach'}" onclick="${isParent() ? `A.useKid('${k.id}');` : ''}A.tab('grow')">🩺 <span>${nameToo ? esc(k.profile.nick || k.profile.name) + ': ' : ''}${healthLabel(x.r)} — ${L('kontrol berikutnya', 'next check')} ${dueText(x.days)}</span></div>`).join('');
+}
+function vHealthCard(k) {
+  const hl = [...(k.health || [])].sort((a, b) => b.date.localeCompare(a.date)); const due = healthDue(k);
+  return `<div class="card"><div class="hd"><h3>🩺 ${L('Kesehatan: mata, gigi & imunisasi', 'Health: eyes, teeth & vaccines')}</h3><button class="link" onclick="A.healthForm()">＋ ${L('Catat', 'Add')}</button></div>
+  ${due.length ? `<div class="b8 small muted">🔔 ${L('Kontrol berikutnya', 'Next checks')}</div>${due.map(x => `<div class="item" onclick="A.healthForm('${x.r.id}')"><div class="emo ${x.days < 0 ? 'bg-coral' : x.days <= 30 ? 'bg-peach' : 'bg-mint'}" style="width:38px;height:38px;font-size:18px">${htype(x.r.type)[1]}</div><div class="grow"><div class="ttl">${esc(healthLabel(x.r).slice(2))}</div><div class="meta">${fmtDate(x.r.next, true)}</div></div><span class="chip ${x.days < 0 ? 'coral' : x.days <= 30 ? 'peach' : 'mint'}">${dueText(x.days)}</span></div>`).join('')}<div style="height:6px"></div>` : ''}
+  ${hl.length ? `<div class="b8 small muted mt">📋 ${L('Riwayat', 'History')}</div>${hl.slice(0, 12).map(r => `<div class="item" onclick="A.healthForm('${r.id}')"><div class="emo bg-sky" style="width:38px;height:38px;font-size:18px">${htype(r.type)[1]}</div><div class="grow"><div class="ttl">${esc(r.title || L(htype(r.type)[2], htype(r.type)[3]))}</div><div class="meta">${fmtDate(r.date)}${r.place ? ' · ' + esc(r.place) : ''}${r.note ? ' · ' + esc(r.note) : ''}${r.from ? ' · 📨 ' + esc(r.from) : ''}</div></div><span class="muted">›</span></div>`).join('')}` : `<div class="empty"><span class="e">🩺</span>${L('Catat cek mata, cek gigi & imunisasi — lengkap dengan tanggal kontrol berikutnya.', 'Log eye checks, dental checks & vaccines, with the next check date.')}</div>`}</div>`;
+}
+
+
 function vGrow() {
   const k = kid(); const g = [...k.growth].sort((a, b) => a.date.localeCompare(b.date));
   const lastH = [...g].reverse().find(x => x.h), lastW = [...g].reverse().find(x => x.w);
   const prevH = lastH && [...g].reverse().find(x => x.h && x.date < lastH.date), prevW = lastW && [...g].reverse().find(x => x.w && x.date < lastW.date);
   const dl = (a, b, u) => a && b ? `<span class="chip ${a - b >= 0 ? 'mint' : 'sky'}">${a - b >= 0 ? '▲' : '▼'} ${Math.abs(Math.round((a - b) * 10) / 10)} ${u}</span>` : '';
   const bmi = lastH && lastW ? Math.round(lastW.w / Math.pow(lastH.h / 100, 2) * 10) / 10 : null;
-  let html = `<div class="card"><div class="hd"><h3>📏 ${L('Tinggi & berat', 'Height & weight')}</h3><button class="link" onclick="A.growForm()">＋ ${L('Ukur', 'Measure')}</button></div>
+  let html = healthBanners(k) + `<div class="card"><div class="hd"><h3>📏 ${L('Tinggi, berat & ukuran', 'Height, weight & sizes')}</h3><button class="link" onclick="A.growForm()">＋ ${L('Ukur', 'Measure')}</button></div>
   <div class="grid2"><div class="stat bg-sky"><div class="l">📏 ${L('Tinggi', 'Height')}</div><div class="v">${lastH ? lastH.h + ' cm' : '—'}</div>${dl(lastH && lastH.h, prevH && prevH.h, 'cm')}</div><div class="stat bg-lav"><div class="l">⚖️ ${L('Berat', 'Weight')}</div><div class="v">${lastW ? lastW.w + ' kg' : '—'}</div>${dl(lastW && lastW.w, prevW && prevW.w, 'kg')}</div></div>
   ${bmi ? `<div class="hint">IMT/BMI: <b>${bmi}</b> · ${L('Untuk anak, IMT dibaca dengan grafik pertumbuhan sesuai usia — tanyakan ke dokter anak/posyandu bila ragu.', 'For children, BMI is read on age-based growth charts — ask your pediatrician if unsure.')}</div>` : ''}
-  ${g.length ? `<div class="chips mt"><button class="${U.gm === 'h' ? 'on' : ''}" onclick="A.gm('h')">📏 ${L('Tinggi', 'Height')}</button><button class="${U.gm === 'w' ? 'on' : ''}" onclick="A.gm('w')">⚖️ ${L('Berat', 'Weight')}</button></div><div class="mt">${lineChart(g.filter(x => x[U.gm]).map(x => ({x:(S.lang === 'en' ? MON_EN : MON_ID)[pd(x.date).getMonth()] + "'" + String(pd(x.date).getFullYear()).slice(2), y:x[U.gm]})), {id:3, color:U.gm === 'h' ? '#6FB7E8' : '#9E8CEB'})}</div>` : `<div class="empty"><span class="e">🌱</span>${L('Catat tinggi & berat tiap bulan untuk melihat pertumbuhan.', 'Log height & weight monthly to see growth.')}</div>`}
-  ${g.length ? `<div class="mt">${[...g].reverse().slice(0, 6).map(x => `<div class="item" onclick="A.growForm('${x.id}')"><div class="emo bg-sky" style="width:38px;height:38px;font-size:18px">📅</div><div class="grow"><div class="ttl">${fmtDate(x.date)}</div><div class="meta">${x.h ? '📏 ' + x.h + ' cm' : ''} ${x.w ? '⚖️ ' + x.w + ' kg' : ''} ${x.note ? '· ' + esc(x.note) : ''}</div></div><span class="muted">›</span></div>`).join('')}</div>` : ''}</div>`;
+  ${(() => { const ex = MEAS.slice(2).map(m => ({m, v:[...g].reverse().find(x => x[m[0]])})).filter(x => x.v); return ex.length ? `<div class="info mt">${ex.map(x => `<div><small>${x.m[1]} ${L(x.m[2], x.m[3])}</small><b>${x.v[x.m[0]]} ${x.m[4]}</b></div>`).join('')}</div>` : ''; })()}
+  ${g.length ? `<div class="chips mt">${MEAS.filter(m => m[0] === 'h' || m[0] === 'w' || g.some(x => x[m[0]])).map(m => `<button class="${U.gm === m[0] ? 'on' : ''}" onclick="A.gm('${m[0]}')">${m[1]} ${L(m[2].replace('Lingkar ', ''), m[3])}</button>`).join('')}</div><div class="mt">${lineChart(g.filter(x => x[U.gm]).map(x => ({x:(S.lang === 'en' ? MON_EN : MON_ID)[pd(x.date).getMonth()] + "'" + String(pd(x.date).getFullYear()).slice(2), y:x[U.gm]})), {id:3, color:(MEAS.find(m => m[0] === U.gm) || MEAS[0])[5]})}</div>` : `<div class="empty"><span class="e">🌱</span>${L('Catat tinggi & berat tiap bulan untuk melihat pertumbuhan.', 'Log height & weight monthly to see growth.')}</div>`}
+  ${g.length ? `<div class="mt">${[...g].reverse().slice(0, 6).map(x => `<div class="item" onclick="A.growForm('${x.id}')"><div class="emo bg-sky" style="width:38px;height:38px;font-size:18px">📅</div><div class="grow"><div class="ttl">${fmtDate(x.date)}</div><div class="meta">${MEAS.filter(m => x[m[0]]).map(m => m[1] + ' ' + x[m[0]] + ' ' + m[4]).join(' · ')} ${x.note ? '· ' + esc(x.note) : ''}${x.from ? ' · 📨 ' + esc(x.from) : ''}</div></div><span class="muted">›</span></div>`).join('')}</div>` : ''}</div>`;
+  html += vHealthCard(k);
   const ach = [...k.achievements].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   html += `<div class="card"><div class="hd"><h3>🏆 ${L('Prestasi, ekskul & hafalan', 'Achievements, clubs & memorization')}</h3><button class="link" onclick="A.achForm()">＋ ${L('Tambah', 'Add')}</button></div>
   ${ach.length ? ach.map(a => { const kd = ACH_KINDS.find(x => x[0] === a.kind) || ACH_KINDS[5]; return `<div class="item" onclick="A.achForm('${a.id}')"><div class="emo bg-pink">${kd[1]}</div><div class="grow"><div class="ttl">${esc(a.title)}</div><div class="meta">${L(kd[2], kd[3])}${a.level ? ' · ' + esc(a.level) : ''}${a.date ? ' · ' + fmtDate(a.date) : ''}${a.photo ? ' · 📷' : ''}</div></div></div>`; }).join('') : `<div class="empty"><span class="e">🏆</span>${L('Juara lomba, sertifikat, ekskul, hafalan surat — catat semua di sini!', 'Competitions, certificates, clubs, memorization — log them here!')}</div>`}</div>`;
@@ -691,7 +769,7 @@ function vMe() {
   <div class="card"><div class="hd"><h3>🧒 ${L('Tentang aku', 'About me')}</h3></div><div class="info">${info.map(i => `<div><small>${i[0]} ${i[1]}</small><b>${esc(i[2] || '-')}</b></div>`).join('')}</div>${p.note ? `<div class="hint">📝 ${esc(p.note)}</div>` : ''}</div>
   ${bk === null || bk > 30 ? `<div class="banner bg-peach">💾 <span>${bk === null ? L('Belum pernah backup. Data ada di HP ini saja — yuk backup!', 'Never backed up. Data lives only on this phone — back it up!') : L('Backup terakhir ' + bk + ' hari lalu.', 'Last backup ' + bk + ' days ago.')}</span></div>` : ''}
   <div class="card"><div class="hd"><h3>⚙️ ${L('Pengaturan', 'Settings')}</h3></div>
-  ${[['🔗',L('Keluarga & sinkron', 'Family & sync') + (fam() ? ' ✅' : ''),'A.family()'],['👨‍👩‍👧',isParent() ? L('Pilih anak', 'Choose child') : L('Profil anak lain / tambah anak', 'Other children / add child'),'A.kidSwitch()'],['🌐',L('Bahasa: Indonesia', 'Language: English'),'A.toggleLang()'],['🔒',S.pin ? L('Ubah / hapus PIN', 'Change / remove PIN') : L('Pasang PIN 4 digit', 'Set a 4-digit PIN'),'A.pinSetup()'],['💾',L('Backup data (simpan file)', 'Back up data (save file)'),'A.backup()'],['📥',L('Pulihkan / gabung dari backup', 'Restore / merge from backup'),'A.restore()'],['📊',L('Ekspor nilai & jajan (CSV/Excel)', 'Export grades & snacks (CSV/Excel)'),'A.csv()'],['📲',L('Bagikan aplikasi ke keluarga', 'Share app with family'),'A.shareApp()'],['📖',L('Cara pasang di HP', 'How to install'),'A.installGuide()'],...(isParent() ? [] : [['🗑️',L('Hapus profil anak ini', "Delete this child's profile"),'A.delKid()']])].map(x => `<div class="item" onclick="${x[2]}"><div class="emo bg-lav" style="width:38px;height:38px;font-size:19px">${x[0]}</div><div class="grow ttl" style="font-size:14.5px">${x[1]}</div><span class="muted">›</span></div>`).join('')}</div>`;
+  ${[['🔗',L('Keluarga & sinkron', 'Family & sync') + (fam() ? ' ✅' : ''),'A.family()'],['👨‍👩‍👧',isParent() ? L('Pilih anak', 'Choose child') : L('Profil anak lain / tambah anak', 'Other children / add child'),'A.kidSwitch()'],['🌐',L('Bahasa: Indonesia', 'Language: English'),'A.toggleLang()'],['🔒',S.pin ? L('Ubah / hapus PIN', 'Change / remove PIN') : L('Pasang PIN 4 digit', 'Set a 4-digit PIN'),'A.pinSetup()'],['📤',L('Ringkasan mingguan (kirim ke WhatsApp)', 'Weekly summary (send to WhatsApp)'),'A.weekly()'],['💾',L('Backup data (simpan file)', 'Back up data (save file)'),'A.backup()'],['📥',L('Pulihkan / gabung dari backup', 'Restore / merge from backup'),'A.restore()'],['📊',L('Ekspor nilai & jajan (CSV/Excel)', 'Export grades & snacks (CSV/Excel)'),'A.csv()'],['📲',L('Bagikan aplikasi ke keluarga', 'Share app with family'),'A.shareApp()'],['📖',L('Cara pasang di HP', 'How to install'),'A.installGuide()'],...(isParent() ? [] : [['🗑️',L('Hapus profil anak ini', "Delete this child's profile"),'A.delKid()']])].map(x => `<div class="item" onclick="${x[2]}"><div class="emo bg-lav" style="width:38px;height:38px;font-size:19px">${x[0]}</div><div class="grow ttl" style="font-size:14.5px">${x[1]}</div><span class="muted">›</span></div>`).join('')}</div>`;
 }
 
 /* =========================================================
@@ -766,7 +844,7 @@ const A = {
   moodNote(d, v) { const k = kid(); k.moods[d] = {...(k.moods[d] || {}), note:v}; save(); },
   check(date, t) { const k = kid(); const c = k.checks[date] = k.checks[date] || []; const i = c.indexOf(t); i >= 0 ? c.splice(i, 1) : c.push(t); Object.keys(k.checks).forEach(d => { if (d < addDays(ds(), -14)) delete k.checks[d]; }); save(); render(); },
   quick() {
-    openSheet(`<div class="grid2">${[['📋',L('Tempel pesan guru', 'Paste message'),'A.paste()','lav'],['📝',L('Tugas / ujian', 'Task / exam'),'A.agendaForm()','peach'],['🍡',L('Catat jajan', 'Log snack'),'A.snackForm()','mint'],['📷',L('Scan rapor', 'Scan report'),'A.scan()','sky'],['📏',L('Tinggi & berat', 'Height & weight'),'A.growForm()','pink'],['🏆',L('Prestasi', 'Achievement'),'A.achForm()','lav']].map(x => `<button class="stat bg-${x[3]}" style="text-align:left" onclick="${x[2]}"><div style="font-size:30px">${x[0]}</div><div class="b8" style="color:var(--navy)">${x[1]}</div></button>`).join('')}</div>`, '✨ ' + L('Tambah cepat', 'Quick add'));
+    openSheet(`<div class="grid2">${[['📋',L('Tempel pesan guru', 'Paste message'),'A.paste()','lav'],['📝',L('Tugas / ujian', 'Task / exam'),'A.agendaForm()','peach'],['🍡',L('Catat jajan', 'Log snack'),'A.snackForm()','mint'],['📷',L('Scan rapor', 'Scan report'),'A.scan()','sky'],['📏',L('Tinggi & berat', 'Height & weight'),'A.growForm()','pink'],['🏆',L('Prestasi', 'Achievement'),'A.achForm()','lav'],['🩺',L('Mata/gigi/imunisasi', 'Eyes/teeth/vaccines'),'A.healthForm()','mint'],['📤',L('Ringkasan mingguan', 'Weekly summary'),'A.weekly()','sky']].map(x => `<button class="stat bg-${x[3]}" style="text-align:left" onclick="${x[2]}"><div style="font-size:30px">${x[0]}</div><div class="b8" style="color:var(--navy)">${x[1]}</div></button>`).join('')}</div>`, '✨ ' + L('Tambah cepat', 'Quick add'));
   },
   /* agenda */
   paste() {
@@ -791,11 +869,15 @@ const A = {
   agendaSave(id) {
     const k = kid(); const o = {type:$('aType').value, title:$('aTitle').value.trim(), subject:$('aSubj').value.trim(), date:$('aDate').value, time:$('aTime').value, bring:$('aBring').value.split(',').map(x => x.trim()).filter(Boolean), link:$('aLink').value.trim(), notes:$('aNotes').value, score:$('aScore').value.trim() === '' ? null : num($('aScore').value), max:num($('aMax').value) || 100};
     if (!o.title && !o.subject) return toast(L('Isi judul atau mapel dulu', 'Fill in a title or subject'));
-    if (isParent()) { if (id) return toast(parentRO()); closeSheet(); return parentSend('agenda', {id:uid(), done:false, created:ds(), ...o}); }
+    if (isParent()) { closeSheet(); if (id) { const ex = k.agenda.find(x => x.id === id); if (!ex || !ex.from) return toast(parentRO()); return parentSend('agenda', {id, ...o}, 'edit'); } return parentSend('agenda', {id:uid(), done:false, created:ds(), ...o}); }
     if (id) Object.assign(k.agenda.find(x => x.id === id), o); else k.agenda.push({id:uid(), done:false, created:ds(), ...o});
     save(); closeSheet(); render(); toast('✅ ' + L('Tersimpan', 'Saved'));
   },
-  agendaDel(id) { const k = kid(); k.agenda = k.agenda.filter(x => x.id !== id); save(); closeSheet(); render(); },
+  agendaDel(id) {
+    const k = kid();
+    if (isParent()) { const ex = k.agenda.find(x => x.id === id); if (!ex || !ex.from) return toast(parentRO()); if (!confirm(L('Hapus catatan ini? HP anak juga akan ikut terhapus.', 'Delete this? It will also be removed on the child’s phone.'))) return; closeSheet(); return parentSend('agenda', {id}, 'del'); }
+    k.agenda = k.agenda.filter(x => x.id !== id); save(); closeSheet(); render();
+  },
   agendaView(id) {
     const a = kid().agenda.find(x => x.id === id); if (!a) return; const T = TYPES[a.type] || TYPES.info;
     openSheet(`<div class="row"><div class="emo bg-${T.c}" style="width:56px;height:56px;font-size:30px">${a.subject ? subjEmoji(a.subject) : T.e}</div><div class="grow"><div class="ttl" style="font-size:18px">${esc(a.title)}</div><div class="meta">${T.e} ${L(T.id, T.en)}${a.subject ? ' · ' + esc(a.subject) : ''}</div></div></div>
@@ -803,7 +885,7 @@ const A = {
     ${a.link ? `<p><a href="${esc(a.link)}" target="_blank" rel="noopener">🔗 ${L('Buka link', 'Open link')}</a></p>` : ''}${a.notes ? `<div class="card" style="margin:12px 0;white-space:pre-wrap;font-size:14px">${esc(a.notes)}</div>` : ''}
     ${a.date ? `<div class="b8 small muted mt">📅 ${L('Pasang pengingat di kalender HP', 'Add a reminder to the phone calendar')}</div><div class="grid2 mt"><a class="btn ghost sm" href="${gcalUrl(a)}" target="_blank" rel="noopener">Google Calendar</a><button class="btn ghost sm" onclick="A.ics('${a.id}')">${L('Kalender iPhone (.ics)', 'iPhone Calendar (.ics)')}</button></div>` : ''}
     ${a.from ? `<div class="hint">📨 ${L('Ditambahkan oleh', 'Added by')} <b>${esc(a.from)}</b>${a._pending ? ' · ⏳ ' + L('menunggu HP anak tersinkron', 'waiting for child’s phone to sync') : ''}</div>` : ''}
-    ${isParent() ? '' : `<div class="grid2 mt2"><button class="btn ${a.done ? 'ghost' : 'mint'}" onclick="A.toggleDone('${a.id}')">${a.done ? '↩️ ' + L('Belum selesai', 'Not done') : '✅ ' + L('Selesai', 'Done')}</button><button class="btn soft" onclick="A.agendaForm('${a.id}')">✏️ ${L('Ubah', 'Edit')}</button></div>`}`, '');
+    ${isParent() ? (a.from ? `<div class="grid2 mt2"><button class="btn soft" onclick="A.agendaForm('${a.id}')">✏️ ${L('Ubah', 'Edit')}</button><button class="btn danger" onclick="A.agendaDel('${a.id}')">🗑️ ${L('Hapus', 'Delete')}</button></div>` : `<div class="hint">👀 ${L('Dibuat oleh anak — diubah dari HP anak.', 'Created by the child — edit on the child’s phone.')}</div>`) : `<div class="grid2 mt2"><button class="btn ${a.done ? 'ghost' : 'mint'}" onclick="A.toggleDone('${a.id}')">${a.done ? '↩️ ' + L('Belum selesai', 'Not done') : '✅ ' + L('Selesai', 'Done')}</button><button class="btn soft" onclick="A.agendaForm('${a.id}')">✏️ ${L('Ubah', 'Edit')}</button></div>`}`, '');
   },
   toggleDone(id) {
     const k = kid(); const a = k.agenda.find(x => x.id === id); a.done = !a.done; save(); closeSheet(); render();
@@ -938,8 +1020,26 @@ const A = {
     const g = kid().pocket.goals.find(x => x.id === id); const sv = goalSaved(g); const pc = g.target ? Math.min(100, Math.round(sv / g.target * 100)) : 0;
     openSheet(`<div class="hero" style="text-align:center;margin:0"><div style="font-size:54px">${esc(g.emoji)}</div><h1 style="font-size:28px">${rp(sv)}</h1><p>${L('dari', 'of')} ${rp(g.target)} · ${pc}% ${pc >= 100 ? '🎉' : ''}</p><div class="prog" style="background:#fff"><i style="width:${pc}%"></i></div></div>
     <div class="row mt2"><input id="dp" inputmode="numeric" placeholder="${L('Nominal', 'Amount')}"><button class="btn mint" onclick="A.deposit('${id}',1)">＋</button><button class="btn ghost" onclick="A.deposit('${id}',-1)">－</button></div>
-    <div class="mt">${[...(g.deposits || [])].reverse().slice(0, 15).map(d => `<div class="item"><span>${d.amt > 0 ? '🪙' : '💸'}</span><div class="grow meta" style="margin:0">${fmtDate(d.date)}</div><b style="color:${d.amt > 0 ? '#2F8A63' : '#B65454'}">${d.amt > 0 ? '+' : ''}${rp(d.amt)}</b></div>`).join('')}</div>
+    ${(g.deposits || []).length ? `<div class="hint" style="margin-top:12px">✏️ ${L('Ketuk salah satu baris untuk mengubah atau menghapus (kalau salah ketik).', 'Tap a row to edit or delete it (in case of a typo).')}</div>` : ''}
+    <div class="mt">${(g.deposits || []).map((d, i) => ({d, i})).reverse().slice(0, 40).map(({d, i}) => `<div class="item" onclick="A.depForm('${id}',${i})"><span>${d.amt > 0 ? '🪙' : '💸'}</span><div class="grow meta" style="margin:0">${fmtDate(d.date)}</div><b style="color:${d.amt > 0 ? '#2F8A63' : '#B65454'}">${d.amt > 0 ? '+' : ''}${rp(d.amt)}</b><span class="muted">›</span></div>`).join('')}</div>
     <button class="btn soft block mt2" onclick="A.goalForm('${id}')">✏️ ${L('Ubah target', 'Edit goal')}</button>`, '🐷 ' + esc(g.name));
+  },
+  depForm(gid, i) {
+    const g = kid().pocket.goals.find(x => x.id === gid); const d = g && g.deposits[i]; if (!d) return;
+    openSheet(`<label class="lb">${L('Jenis', 'Type')}</label><div class="chips" id="dpT"><button class="${d.amt > 0 ? 'on' : ''}" onclick="$('dpSg').value=1;document.querySelectorAll('#dpT button').forEach((b,j)=>b.classList.toggle('on',j===0))">🪙 ${L('Setor', 'Deposit')}</button><button class="${d.amt < 0 ? 'on' : ''}" onclick="$('dpSg').value=-1;document.querySelectorAll('#dpT button').forEach((b,j)=>b.classList.toggle('on',j===1))">💸 ${L('Ambil', 'Withdraw')}</button></div><input type="hidden" id="dpSg" value="${d.amt < 0 ? -1 : 1}">
+    <label class="lb">${L('Nominal (Rp)', 'Amount (Rp)')}</label><input id="dpA" inputmode="numeric" value="${Math.abs(d.amt)}">
+    <label class="lb">📅 ${L('Tanggal', 'Date')}</label><input id="dpD" type="date" value="${d.date}">
+    <button class="btn block mt2" onclick="A.depSave('${gid}',${i})">💾 ${L('Simpan', 'Save')}</button><button class="btn danger block mt" onclick="A.depDel('${gid}',${i})">🗑️ ${L('Hapus baris ini', 'Delete this row')}</button><button class="btn ghost block mt" onclick="A.goalView('${gid}')">${L('Kembali', 'Back')}</button>`, '✏️ ' + L('Ubah setoran', 'Edit deposit'));
+  },
+  depSave(gid, i) {
+    const g = kid().pocket.goals.find(x => x.id === gid); const d = g && g.deposits[i]; if (!d) return;
+    const v = num(($('dpA').value || '').replace(/\./g, '')); if (!v) return toast(L('Isi nominalnya', 'Enter the amount'));
+    d.amt = v * (+$('dpSg').value || 1); d.date = $('dpD').value || d.date; save(); A.goalView(gid); render(); toast('✅ ' + L('Setoran diperbarui', 'Deposit updated'));
+  },
+  depDel(gid, i) {
+    const g = kid().pocket.goals.find(x => x.id === gid); if (!g || !g.deposits[i]) return;
+    if (!confirm(L('Hapus setoran ini?', 'Delete this deposit?'))) return;
+    g.deposits.splice(i, 1); save(); A.goalView(gid); render(); toast('🗑️ ' + L('Dihapus', 'Deleted'));
   },
   deposit(id, sign) { const v = num(($('dp').value || '').replace(/\./g, '')); if (!v) return; const g = kid().pocket.goals.find(x => x.id === id); g.deposits.push({date:ds(), amt:v * sign}); save(); A.goalView(id); render(); if (sign > 0) toast('🪙 ' + L('Ditabung!', 'Saved!')); },
   saveRest(d, amt) {
@@ -950,11 +1050,59 @@ const A = {
   /* growth */
   growForm(id) {
     const g = id ? kid().growth.find(x => x.id === id) : {date:ds()};
+    const ro = isParent() && id && !g.from;
     openSheet(`<label class="lb">📅 ${L('Tanggal ukur', 'Date')}</label><input id="gD" type="date" value="${g.date}"><div class="grid2"><div><label class="lb">📏 ${L('Tinggi (cm)', 'Height (cm)')}</label><input id="gH" inputmode="decimal" value="${g.h || ''}"></div><div><label class="lb">⚖️ ${L('Berat (kg)', 'Weight (kg)')}</label><input id="gW" inputmode="decimal" value="${g.w || ''}"></div></div>
-    <label class="lb">📝 ${L('Catatan', 'Note')}</label><input id="gNo" value="${esc(g.note || '')}" placeholder="${L('mis. ukur di posyandu', 'e.g. measured at clinic')}"><button class="btn block mt2" onclick="A.growSave(${id ? `'${id}'` : 'null'})">💾 ${L('Simpan', 'Save')}</button>${id ? `<button class="btn danger block mt" onclick="A.growDel('${id}')">🗑️ ${L('Hapus', 'Delete')}</button>` : ''}`, '📏 ' + L('Pengukuran', 'Measurement'));
+    <div class="b8 small muted mt">➕ ${L('Ukuran lainnya (boleh dikosongkan)', 'Other sizes (optional)')}</div>
+    <div class="grid2"><div><label class="lb">👕 ${L('Lingkar dada (cm)', 'Chest (cm)')}</label><input id="gC" inputmode="decimal" value="${g.c || ''}"></div><div><label class="lb">💪 ${L('Lingkar lengan atas (cm)', 'Upper arm (cm)')}</label><input id="gA" inputmode="decimal" value="${g.a || ''}"></div><div><label class="lb">👖 ${L('Panjang kaki (cm)', 'Leg length (cm)')}</label><input id="gL" inputmode="decimal" value="${g.l || ''}"></div><div><label class="lb">👟 ${L('Ukuran kaki (cm)', 'Foot length (cm)')}</label><input id="gF" inputmode="decimal" value="${g.f || ''}"></div></div>
+    <label class="lb">📝 ${L('Catatan', 'Note')}</label><input id="gNo" value="${esc(g.note || '')}" placeholder="${L('mis. ukur di posyandu', 'e.g. measured at clinic')}">${ro ? `<div class="hint">👀 ${L('Dibuat oleh anak — diubah dari HP anak.', 'Created by the child — edit on the child’s phone.')}</div>` : `<button class="btn block mt2" onclick="A.growSave(${id ? `'${id}'` : 'null'})">💾 ${L('Simpan', 'Save')}</button>${id ? `<button class="btn danger block mt" onclick="A.growDel('${id}')">🗑️ ${L('Hapus', 'Delete')}</button>` : ''}`}`, '📏 ' + L('Pengukuran', 'Measurement'));
   },
-  growSave(id) { const k = kid(); const o = {date:$('gD').value || ds(), h:num($('gH').value), w:num($('gW').value), note:$('gNo').value.trim()}; if (!o.h && !o.w) return toast(L('Isi tinggi atau berat', 'Enter height or weight')); if (isParent()) { if (id) return toast(parentRO()); closeSheet(); U.tab = 'grow'; return parentSend('growth', {id:uid(), ...o}); } if (id) Object.assign(k.growth.find(x => x.id === id), o); else k.growth.push({id:uid(), ...o}); save(); closeSheet(); U.tab = 'grow'; render(); toast('🌱 ' + L('Tercatat!', 'Logged!')); },
-  growDel(id) { const k = kid(); k.growth = k.growth.filter(x => x.id !== id); save(); closeSheet(); render(); },
+  growSave(id) {
+    const k = kid(); const o = {date:$('gD').value || ds(), h:num($('gH').value), w:num($('gW').value), c:num($('gC').value), a:num($('gA').value), l:num($('gL').value), f:num($('gF').value), note:$('gNo').value.trim()};
+    if (!MEAS.some(m => o[m[0]])) return toast(L('Isi minimal satu ukuran', 'Enter at least one measurement'));
+    if (isParent()) { closeSheet(); U.tab = 'grow'; if (id) { const ex = k.growth.find(x => x.id === id); if (!ex || !ex.from) return toast(parentRO()); return parentSend('growth', {id, ...o}, 'edit'); } return parentSend('growth', {id:uid(), ...o}); }
+    if (id) Object.assign(k.growth.find(x => x.id === id), o); else k.growth.push({id:uid(), ...o});
+    save(); closeSheet(); U.tab = 'grow'; render(); toast('🌱 ' + L('Tercatat!', 'Logged!'));
+  },
+  growDel(id) {
+    const k = kid();
+    if (isParent()) { const ex = k.growth.find(x => x.id === id); if (!ex || !ex.from) return toast(parentRO()); if (!confirm(L('Hapus pengukuran ini? HP anak juga ikut terhapus.', 'Delete this? It is removed on the child’s phone too.'))) return; closeSheet(); return parentSend('growth', {id}, 'del'); }
+    k.growth = k.growth.filter(x => x.id !== id); save(); closeSheet(); render();
+  },
+  /* kesehatan */
+  healthForm(id, pre) {
+    const k = kid(); const r = id ? (k.health || []).find(x => x.id === id) : (pre || {type:'eye', date:ds()});
+    const ro = isParent() && id && !r.from;
+    openSheet(`<label class="lb">${L('Jenis', 'Type')}</label><div class="chips" id="hT">${HEALTH_TYPES.map(t => `<button class="${r.type === t[0] ? 'on' : ''}" onclick="A.healthType('${t[0]}')">${t[1]} ${L(t[2], t[3])}</button>`).join('')}</div><input type="hidden" id="hTv" value="${r.type}">
+    <label class="lb" id="hTl">${r.type === 'imun' ? L('Nama vaksin', 'Vaccine name') : L('Hasil / keterangan singkat', 'Result / short note')}</label><input id="hTi" value="${esc(r.title || '')}" placeholder="${L('mis. minus 1,5 / gigi berlubang 1 / Campak booster', 'e.g. minus 1.5 / one cavity / Measles booster')}">
+    <div class="grid2"><div><label class="lb">📅 ${L('Tanggal', 'Date')}</label><input id="hD" type="date" value="${r.date}"></div><div><label class="lb">🔔 ${L('Kontrol berikutnya', 'Next check')}</label><input id="hN" type="date" value="${r.next || ''}"></div></div>
+    <div class="chips mt"><button onclick="A.healthNext(3)">+3 ${L('bln', 'mo')}</button><button onclick="A.healthNext(6)">+6 ${L('bln', 'mo')}</button><button onclick="A.healthNext(12)">+1 ${L('thn', 'yr')}</button><button onclick="$('hN').value=''">${L('Tanpa pengingat', 'No reminder')}</button></div>
+    <label class="lb">🏥 ${L('Tempat / dokter', 'Place / doctor')}</label><input id="hP" value="${esc(r.place || '')}">
+    <label class="lb">📝 ${L('Catatan', 'Notes')}</label><textarea id="hNo">${esc(r.note || '')}</textarea>
+    ${ro ? `<div class="hint">👀 ${L('Dibuat oleh anak — diubah dari HP anak.', 'Created by the child — edit on the child’s phone.')}</div>` : `<button class="btn block mt2" onclick="A.healthSave(${id ? `'${id}'` : 'null'})">💾 ${L('Simpan', 'Save')}</button>`}
+    ${r.next ? `<button class="btn ghost block mt" onclick="A.healthIcs('${id}')">📅 ${L('Pasang pengingat kontrol di kalender iPhone (.ics)', 'Add check reminder to iPhone Calendar (.ics)')}</button>` : ''}
+    ${id && !ro ? `<button class="btn danger block mt" onclick="A.healthDel('${id}')">🗑️ ${L('Hapus', 'Delete')}</button>` : ''}`, '🩺 ' + L('Catatan kesehatan', 'Health record'));
+  },
+  healthType(t) { $('hTv').value = t; document.querySelectorAll('#hT button').forEach((b, i) => b.classList.toggle('on', HEALTH_TYPES[i][0] === t)); $('hTl').textContent = t === 'imun' ? L('Nama vaksin', 'Vaccine name') : L('Hasil / keterangan singkat', 'Result / short note'); },
+  healthNext(m) { const base = $('hD').value || ds(); const d = pd(base); d.setMonth(d.getMonth() + m); $('hN').value = ds(d); },
+  healthSave(id) {
+    const k = kid(); const o = {type:$('hTv').value, title:$('hTi').value.trim(), date:$('hD').value || ds(), next:$('hN').value || '', place:$('hP').value.trim(), note:$('hNo').value.trim()};
+    if (o.type === 'imun' && !o.title) return toast(L('Isi nama vaksinnya', 'Enter the vaccine name'));
+    if (isParent()) { closeSheet(); U.tab = 'grow'; if (id) { const ex = (k.health || []).find(x => x.id === id); if (!ex || !ex.from) return toast(parentRO()); return parentSend('health', {id, ...o}, 'edit'); } return parentSend('health', {id:uid(), ...o}); }
+    k.health = k.health || []; if (id) Object.assign(k.health.find(x => x.id === id), o); else k.health.push({id:uid(), ...o});
+    save(); closeSheet(); U.tab = 'grow'; render(); toast('🩺 ' + L('Tercatat!', 'Logged!'));
+  },
+  healthDel(id) {
+    const k = kid();
+    if (isParent()) { const ex = (k.health || []).find(x => x.id === id); if (!ex || !ex.from) return toast(parentRO()); if (!confirm(L('Hapus catatan ini? HP anak juga ikut terhapus.', 'Delete this? It is removed on the child’s phone too.'))) return; closeSheet(); return parentSend('health', {id}, 'del'); }
+    if (!confirm(L('Hapus catatan kesehatan ini?', 'Delete this health record?'))) return;
+    k.health = (k.health || []).filter(x => x.id !== id); save(); closeSheet(); render();
+  },
+  healthIcs(id) {
+    const r = (kid().health || []).find(x => x.id === id); if (!r || !r.next) return;
+    const d = r.next.replace(/-/g, ''); const txt = q => String(q || '').replace(/[\\,;]/g, m => '\\' + m).replace(/\n/g, '\\n');
+    const ics = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//CreanovativeCo//BrightKids//ID\r\nBEGIN:VEVENT\r\nUID:${r.id}-next@brightkids\r\nDTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z\r\nDTSTART;VALUE=DATE:${d}\r\nDTEND;VALUE=DATE:${addDays(r.next, 1).replace(/-/g, '')}\r\nSUMMARY:${txt('🩺 ' + kid().profile.nick + ': ' + healthLabel(r).slice(3) + ' (kontrol)')}\r\nDESCRIPTION:${txt((r.place ? r.place + '\n' : '') + (r.note || ''))}\r\nBEGIN:VALARM\r\nTRIGGER:-P7D\r\nACTION:DISPLAY\r\nDESCRIPTION:Reminder\r\nEND:VALARM\r\nBEGIN:VALARM\r\nTRIGGER:-P1D\r\nACTION:DISPLAY\r\nDESCRIPTION:Reminder\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR`;
+    downloadFile(ics, 'brightkids-kontrol-' + r.next + '.ics', 'text/calendar');
+  },
   achForm(id) {
     const a = id ? kid().achievements.find(x => x.id === id) : {kind:'lomba', date:ds()};
     openSheet(`<label class="lb">${L('Jenis', 'Type')}</label><div class="chips" id="ak">${ACH_KINDS.map(x => `<button class="${a.kind === x[0] ? 'on' : ''}" data-c="${x[0]}" onclick="$('akV').value='${x[0]}';document.querySelectorAll('#ak button').forEach(b=>b.classList.toggle('on',b.dataset.c==='${x[0]}'))">${x[1]} ${L(x[2], x[3])}</button>`).join('')}</div><input type="hidden" id="akV" value="${a.kind}">
@@ -978,12 +1126,31 @@ const A = {
   },
   async achDel(id) { const k = kid(); const a = k.achievements.find(x => x.id === id); if (a.photo) await PDB.del(a.photo).catch(() => {}); k.achievements = k.achievements.filter(x => x.id !== id); save(); closeSheet(); render(); },
   /* backup & share */
-  async backup() {
-    openSheet(`<p class="b8 muted" style="margin-top:0">${L('File backup berisi semua catatan + foto. Simpan di Google Drive / iCloud / WhatsApp ke diri sendiri. File yang sama bisa dibuka di HP lain lewat “Pulihkan / gabung”.', 'The backup file holds all records + photos. Save it to Google Drive / iCloud. The same file can be opened on another phone via “Restore / merge”.')}</p>
-    <button class="btn block" onclick="A.doBackup(false)">💾 ${L('Backup ' + kid().profile.name + ' saja', 'Back up ' + kid().profile.name + ' only')}</button>${S.kids.length > 1 ? `<button class="btn soft block mt" onclick="A.doBackup(true)">👨‍👩‍👧 ${L('Backup semua anak', 'Back up all children')}</button>` : ''}`, '💾 Backup');
+  /* ringkasan mingguan untuk WhatsApp */
+  weekly() {
+    const ks = kidsList(); if (!ks.length) return toast(L('Belum ada data anak', 'No children yet'));
+    U.wk = U.wk || {task:1, score:1, snack:1, mood:1, health:1, grow:1, save:0};
+    if (!U.wkKid || (U.wkKid !== 'all' && !ks.some(k => k.id === U.wkKid))) U.wkKid = ks.length > 1 ? 'all' : ks[0].id;
+    const opts = [['task', '✅', L('Tugas', 'Tasks')], ['score', '⭐', L('Nilai', 'Scores')], ['snack', '🍡', L('Jajan', 'Snacks')], ['mood', '😊', 'Mood'], ['grow', '📏', L('Tumbuh', 'Growth')], ['health', '🩺', L('Kontrol', 'Checks')], ['save', '🐷', L('Tabungan', 'Savings')]];
+    openSheet(`<p class="b8 muted" style="margin-top:0">${L('Rangkuman 7 hari terakhir. Pilih isinya, boleh diedit dulu, lalu kirim ke grup WhatsApp keluarga.', 'The last 7 days. Pick what to include, edit if you like, then send it to the family WhatsApp group.')}</p>
+    ${ks.length > 1 ? `<div class="chips">${[['all', '👨‍👩‍👧 ' + L('Semua', 'All')], ...ks.map(k => [k.id, esc(k.profile.nick || k.profile.name)])].map(x => `<button class="${U.wkKid === x[0] ? 'on' : ''}" onclick="A.wkPick('${x[0]}')">${x[1]}</button>`).join('')}</div>` : ''}
+    <div class="chips mt">${opts.map(o => `<button class="${U.wk[o[0]] ? 'on' : ''}" onclick="A.wkToggle('${o[0]}')">${o[1]} ${o[2]}</button>`).join('')}</div>
+    <textarea id="wkT" style="min-height:300px;margin-top:12px;font-size:14px">${esc(weeklyText(U.wkKid === 'all' ? ks : ks.filter(k => k.id === U.wkKid)))}</textarea>
+    <div class="grid2 mt"><button class="btn mint" onclick="A.wkSend()">💬 ${L('Kirim ke WhatsApp', 'Send to WhatsApp')}</button><button class="btn soft" onclick="A.wkCopy()">📋 ${L('Salin teks', 'Copy text')}</button></div>`, '📤 ' + L('Ringkasan mingguan', 'Weekly summary'));
   },
-  async doBackup(all) {
-    const kids = all ? S.kids : [kid()]; const photos = await PDB.all().catch(() => ({}));
+  wkToggle(k) { U.wk[k] = U.wk[k] ? 0 : 1; A.weekly(); },
+  wkPick(id) { U.wkKid = id; A.weekly(); },
+  wkSend() { const a = document.createElement('a'); a.href = 'https://wa.me/?text=' + encodeURIComponent($('wkT').value); a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); },
+  async wkCopy() { try { await navigator.clipboard.writeText($('wkT').value); toast('📋 ' + L('Teks disalin', 'Copied')); } catch (e) { $('wkT').select(); toast(L('Tekan lama lalu Salin', 'Long-press then Copy')); } },
+  async backup() {
+    const ks = kidsList(); if (!ks.length) return toast(L('Belum ada data anak', 'No children yet'));
+    const intro = `<p class="b8 muted" style="margin-top:0">${L('File backup berisi semua catatan + foto. Simpan di Google Drive / iCloud / WhatsApp ke diri sendiri. File yang sama bisa dibuka di HP lain lewat “Pulihkan / gabung”.', 'The backup file holds all records + photos. Save it to Google Drive / iCloud. The same file can be opened on another phone via “Restore / merge”.')}</p>`;
+    if (ks.length === 1) return openSheet(intro + `<button class="btn block" onclick="A.doBackup('${ks[0].id}')">💾 ${L('Backup ' + esc(ks[0].profile.name), 'Back up ' + esc(ks[0].profile.name))}</button>`, '💾 Backup');
+    openSheet(intro + `<button class="btn block" onclick="A.doBackup('all')">👨‍👩‍👧 ${L('Backup semua anak sekaligus', 'Back up all children at once')}</button><div class="hint">${ks.map(k => esc(k.profile.nick || k.profile.name)).join(' + ')} · ${L('1 file', '1 file')}</div>
+    <div class="b8 small muted mt2">${L('Atau satu anak saja:', 'Or just one child:')}</div>${ks.map(k => `<button class="btn soft block mt" onclick="A.doBackup('${k.id}')">💾 ${L('Hanya ', 'Only ')}${esc(k.profile.nick || k.profile.name)}</button>`).join('')}`, '💾 Backup');
+  },
+  async doBackup(sel) {
+    const all = sel === 'all'; const kids = all ? kidsList() : [kidsList().find(x => x.id === sel) || kid()]; const photos = await PDB.all().catch(() => ({}));
     const ids = new Set(); kids.forEach(k => { k.reports.forEach(r => r.photo && ids.add(r.photo)); k.achievements.forEach(a => a.photo && ids.add(a.photo)); });
     const data = {app:'BrightKids', v:1, exported:new Date().toISOString(), kids, photos:Object.fromEntries([...ids].filter(i => photos[i]).map(i => [i, photos[i]]))};
     const name = 'BrightKids-' + (all ? 'semua' : kids[0].profile.name.split(' ')[0]) + '-' + ds() + '.json';
@@ -1051,7 +1218,7 @@ const fam = () => S.family || null;
 const isParent = () => !!(S.family && S.family.role === 'parent');
 const isChild = () => !!(S.family && S.family.role === 'child');
 const kidsList = () => isParent() ? ((S.family.cache && S.family.cache.kids) || []) : S.kids;
-const parentRO = () => L('Mode orang tua: bisa melihat & menambah catatan baru. Mengubah/menghapus dilakukan dari HP anak 🙂', 'Parent mode: you can view & add new records. Editing/deleting is done on the child’s phone 🙂');
+const parentRO = () => L('Mode orang tua: catatan buatan anak diubah dari HP anak. Catatan buatan Ibu/Ayah bisa diubah di sini 🙂', 'Parent mode: the child’s own records are edited on the child’s phone. Records added by parents can be edited here 🙂');
 function ago(iso) {
   if (!iso) return '-'; const m = Math.round((Date.now() - new Date(iso)) / 60000);
   if (m < 1) return L('baru saja', 'just now'); if (m < 60) return m + L(' menit lalu', ' min ago');
@@ -1072,7 +1239,7 @@ async function api(body, url, key) {
   return j;
 }
 function normKid(k) { const b = newKid((k.profile && k.profile.name) || ''); return {...b, ...k, profile:{...b.profile, ...(k.profile || {})}, pocket:{...b.pocket, ...(k.pocket || {})}, schedule:{...b.schedule, ...(k.schedule || {})}}; }
-const KIND_ARR = {agenda:'agenda', growth:'growth', report:'reports', achievement:'achievements', class:'classes'};
+const KIND_ARR = {agenda:'agenda', growth:'growth', report:'reports', achievement:'achievements', class:'classes', health:'health'};
 function mergeOne(k, kind, item) {
   if (kind === 'schedule') { k.schedule[item.day] = item.rows || []; return true; }
   const arr = KIND_ARR[kind]; if (!arr) return false;
@@ -1080,9 +1247,22 @@ function mergeOne(k, kind, item) {
   if (k[arr].some(x => x.id === item.id)) return false;
   k[arr].push(item); return true;
 }
+/* satu pesan dari orang tua: tambah / ubah / hapus */
+function applyMsg(k, m, pending) {
+  if (m.kind === 'schedule') return mergeOne(k, 'schedule', m.item);
+  const arr = KIND_ARR[m.kind]; if (!arr) return false; k[arr] = k[arr] || [];
+  if (m.op === 'del') { const n = k[arr].length; k[arr] = k[arr].filter(x => x.id !== m.item.id); return k[arr].length !== n; }
+  if (m.op === 'edit') {
+    const i = k[arr].findIndex(x => x.id === m.item.id); if (i < 0) return false;
+    const old = k[arr][i]; const it = {...old, ...m.item, from:old.from || m.from}; if (pending) it._pending = true; else delete it._pending;
+    k[arr][i] = it; return true;
+  }
+  const it = {...m.item, from:m.from}; if (pending) it._pending = true; else delete it._pending;
+  return mergeOne(k, m.kind, it);
+}
 function mergeInbox(k, inbox) {
   let n = 0; const who = new Set();
-  inbox.forEach(m => { const it = m.kind === 'schedule' ? m.item : {...m.item, from:m.from}; delete it._pending; if (mergeOne(k, m.kind, it)) { n++; who.add(m.from); } });
+  inbox.forEach(m => { if (applyMsg(k, m, false)) { n++; who.add(m.from); } });
   return {n, who:[...who].join(' & ')};
 }
 
@@ -1099,7 +1279,7 @@ async function childSync(ack = []) {
     const inbox = j.inbox || [];
     if (inbox.length) {
       const r = mergeInbox(k, inbox); syncing = false; persist(); render();
-      if (r.n) toast('📬 ' + (r.who || L('Orang tua', 'Parent')) + L(' menambahkan ', ' added ') + r.n + L(' catatan baru', ' new item(s)'));
+      if (r.n) toast('📬 ' + (r.who || L('Orang tua', 'Parent')) + L(' memperbarui ', ' updated ') + r.n + L(' catatan', ' item(s)'));
       return childSync(inbox.map(x => x.id));
     }
   } catch (e) { S.family.err = String(e.message || e); }
@@ -1112,17 +1292,18 @@ async function parentRefresh(quiet) {
   if (!isParent() || refreshing) return; refreshing = true;
   try {
     const j = await api({op:'family', device:S.family.device, name:S.family.name});
-    const kids = (j.kids || []).map(raw => { const k = normKid(raw); (raw._inbox || []).forEach(m => mergeOne(k, m.kind, m.kind === 'schedule' ? m.item : {...m.item, from:m.from, _pending:true})); return k; });
+    const kids = (j.kids || []).map(raw => { const k = normKid(raw); (raw._inbox || []).forEach(m => applyMsg(k, m, true)); return k; });
     S.family.cache = {kids, at:new Date().toISOString(), members:j.members || {}}; S.family.err = null;
     if (!kids.some(k => k.id === S.activeKid) && kids[0]) S.activeKid = kids[0].id;
     persist(); render(); if (!quiet) toast('🔄 ' + L('Data anak diperbarui', 'Children’s data refreshed'));
   } catch (e) { S.family.err = String(e.message || e); persist(); render(); if (!quiet) toast(L('Gagal memuat — cek internet', 'Could not load — check internet')); }
   refreshing = false;
 }
-async function parentSend(kind, item) {
+async function parentSend(kind, item, op) {
   const k = kid(); const from = S.family.name || L('Orang tua', 'Parent');
-  mergeOne(k, kind, kind === 'schedule' ? item : {...item, from, _pending:true}); persist(); render();
-  try { await api({op:'send', kidId:k.id, from, msg:{id:item.id, kind, item}}); toast('📨 ' + L('Terkirim ke HP ', 'Sent to ') + (k.profile.nick || k.profile.name)); }
+  const mid = op ? uid() : item.id;
+  applyMsg(k, {kind, item, from, op}, true); persist(); render();
+  try { await api({op:'send', kidId:k.id, from, msg:{id:mid, kind, item, op:op || 'add'}}); toast('📨 ' + (op === 'del' ? L('Penghapusan terkirim ke HP ', 'Deletion sent to ') : op === 'edit' ? L('Perubahan terkirim ke HP ', 'Change sent to ') : L('Terkirim ke HP ', 'Sent to ')) + (k.profile.nick || k.profile.name)); }
   catch (e) { toast(L('Gagal mengirim — cek internet lalu coba lagi', 'Sending failed — check internet and retry')); }
 }
 function autoSync() { if (isChild()) childSync(); else if (isParent()) parentRefresh(true); }
@@ -1137,7 +1318,7 @@ function vParentEmpty() {
 }
 function vFamily() {
   const td = ds(), f = fam(), kids = kidsList();
-  let html = `<div class="hero"><span class="spark">👨‍👩‍👧</span><h1>${L('Halo', 'Hi')}, ${esc(f.name)}! 👋</h1><p>${fmtDate(td, true)}</p><div class="small b8 mt">🔄 ${f.cache && f.cache.at ? L('Dimuat ', 'Loaded ') + ago(f.cache.at) : '-'} · <a onclick="parentRefresh()">${L('Muat ulang', 'Refresh')}</a></div></div>`;
+  let html = `<div class="hero"><span class="spark">👨‍👩‍👧</span><h1>${L('Halo', 'Hi')}, ${esc(f.name)}! 👋</h1><p>${fmtDate(td, true)}</p><div class="small b8 mt">🔄 ${f.cache && f.cache.at ? L('Dimuat ', 'Loaded ') + ago(f.cache.at) : '-'} · <a onclick="parentRefresh()">${L('Muat ulang', 'Refresh')}</a></div><div class="btns mt"><button class="btn soft sm" onclick="A.weekly()">📤 ${L('Ringkasan mingguan', 'Weekly summary')}</button></div></div>`;
   html += kids.map(k => {
     const p = k.profile, md = (k.moods || {})[td], mm = md && moodOf(md.m);
     const soon = k.agenda.filter(a => !a.done && a.date && a.date >= td && diffDays(td, a.date) <= 7).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
@@ -1149,6 +1330,7 @@ function vFamily() {
     <div class="grid3"><div class="stat bg-pink" style="padding:10px"><div class="v" style="font-size:24px">${mm ? mm[1] : '—'}</div><div class="l">${mm ? L(mm[2], mm[3]) : L('Mood belum diisi', 'No mood yet')}</div></div><div class="stat bg-peach" style="padding:10px"><div class="v" style="font-size:17px">${rp(spent)}</div><div class="l">${L('Jajan hari ini', 'Snacks today')}</div></div><div class="stat bg-lav" style="padding:10px"><div class="v" style="font-size:20px">${rep ? repAvg(rep) : '—'}</div><div class="l">${L('Rapor terakhir', 'Last report')}</div></div></div>
     ${md && md.note ? `<div class="hint">💭 “${esc(md.note)}”</div>` : ''}
     ${lh || lw ? `<div class="meta mt">📏 ${lh ? lh.h + ' cm' : '-'} · ⚖️ ${lw ? lw.w + ' kg' : '-'}</div>` : ''}
+    ${healthBanners(k, false).replace(/class="banner/g, 'style="margin:10px 0 0" class="banner')}
     ${over ? `<div class="banner bg-coral" style="margin:10px 0 0">⏰ ${over} ${L('tugas lewat tenggat', 'overdue task(s)')}</div>` : ''}
     <div class="mt">${soon.length ? soon.slice(0, 4).map(agendaItem).join('') : `<div class="meta">🌤️ ${L('Tidak ada tugas/ujian 7 hari ke depan', 'No tasks/exams in the next 7 days')}</div>`}</div>
     <div class="btns mt"><button class="btn soft sm" onclick="A.useKid('${k.id}');A.agendaForm()">＋ ${L('Tugas / pengingat', 'Task / reminder')}</button><button class="btn ghost sm" onclick="A.useKid('${k.id}');A.paste()">📋 ${L('Tempel pesan guru', 'Paste message')}</button></div></div>`;
@@ -1162,7 +1344,7 @@ A.family = function () {
   const f = fam();
   if (f) {
     const k = isChild() ? S.kids.find(x => x.id === f.kidId) : null;
-    const members = isParent() && f.cache && f.cache.members ? Object.values(f.cache.members) : [];
+    const members = isParent() && f.cache && f.cache.members ? Object.values(Object.values(f.cache.members).sort((x, y) => String(y.seen).localeCompare(String(x.seen))).reduce((o, m) => { const key = m.role + '|' + (m.role === 'child' && m.kidId ? m.kidId : String(m.name || '').trim().toLowerCase()); if (!o[key]) o[key] = m; return o; }, {})).sort((x, y) => (x.role === 'parent' ? 0 : 1) - (y.role === 'parent' ? 0 : 1)) : [];
     openSheet(`<div id="famSheet"></div><div class="hero" style="margin:0"><h1 style="font-size:22px">${isParent() ? '👀 ' + L('Orang tua', 'Parent') : '🧒 ' + L('Anak', 'Child')}: ${esc(isParent() ? f.name : (k ? k.profile.nick || k.profile.name : '-'))}</h1><p class="small">${isParent() ? L('Melihat semua anak & menambah catatan', 'Viewing all children & adding records') : L('Catatan di HP ini otomatis terkirim ke orang tua', 'Records on this phone are shared with parents automatically')}</p>
     <p class="small">☁️ ${isParent() ? L('Dimuat ', 'Loaded ') + ago(f.cache && f.cache.at) : L('Sinkron terakhir ', 'Last sync ') + ago(f.lastSync)}${f.err ? ' · ⚠️ ' + esc(f.err) : ' ✅'}</p></div>
     <div class="btns mt2"><button class="btn" onclick="${isParent() ? 'parentRefresh()' : 'childSync()'};closeSheet()">🔄 ${L('Sinkron sekarang', 'Sync now')}</button>${isParent() ? `<button class="btn soft" onclick="A.shareFamily()">📤 ${L('Bagikan kode keluarga', 'Share family code')}</button>` : ''}</div>
@@ -1216,7 +1398,7 @@ A.leaveFamily = function () {
   openSheet(`<p class="b8">${L('Yakin memutuskan HP ini dari keluarga?', 'Disconnect this phone from the family?')}</p><button class="btn danger block" onclick="S.family=null;U.tab='home';persist();closeSheet();render();toast('🔌 ${L('Terputus', 'Disconnected')}')">${L('Ya, putuskan', 'Yes, disconnect')}</button><button class="btn ghost block mt" onclick="A.family()">${L('Batal', 'Cancel')}</button>`, '🔌');
 };
 /* tindakan yang tidak untuk orang tua (dilakukan anak di HP-nya) */
-['toggleDone','mood','moodNote','check','snackForm','snackSave','snackDel','pocketForm','pocketSave','goalForm','goalSave','goalDel','deposit','saveRest','saveRestTo','profileForm','profileSave','delKid','agendaDel','reportDel','growDel','achDel','classDel','addCustom','delCustom','scoreAsk','scoreSave','saveKid','restore'].forEach(n => {
+['toggleDone','mood','moodNote','check','snackForm','snackSave','snackDel','pocketForm','pocketSave','goalForm','goalSave','goalDel','deposit','saveRest','saveRestTo','profileForm','profileSave','delKid','reportDel','achDel','classDel','addCustom','delCustom','scoreAsk','scoreSave','saveKid','restore','depForm','depSave','depDel'].forEach(n => {
   const f = A[n]; if (!f) return; A[n] = function (...a) { if (isParent()) return toast(parentRO()); return f.apply(this, a); };
 });
 
