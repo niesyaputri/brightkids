@@ -147,7 +147,7 @@ a{color:#6650C8;font-weight:800}
    Created by CreanovativeCo
    Data tersimpan di HP (localStorage + IndexedDB untuk foto)
    ========================================================= */
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 /* KODE UNDANGAN — disimpan sebagai "sidik jari" (hash), bukan tulisan asli.
    Untuk mengganti: buka file "buat-kode-undangan.html" di HP/laptop, ketik kode baru,
    lalu salin baris yang dihasilkan dan ganti baris INVITE_HASHES di bawah ini. */
@@ -250,7 +250,7 @@ function pickFile(accept = 'image/*', capture) {
 /* ---------- data model ---------- */
 function newKid(name) {
   return {id:uid(), profile:{name, nick:'', avatar:'🦁', photo:null, birth:'', gender:'', blood:'', allergy:'', shirt:'', shoe:'', hobby:'', dream:'', favFood:'', favColor:'', nis:'', nisn:'', note:''},
-    classes:[], reports:[], agenda:[], schedule:{1:[],2:[],3:[],4:[],5:[],6:[]}, snacks:[], moods:{}, growth:[], health:[], achievements:[],
+    classes:[], reports:[], agenda:[], schedule:{1:[],2:[],3:[],4:[],5:[],6:[]}, snacks:[], moods:{}, growth:[], health:[], cheers:[], achievements:[],
     pocket:{daily:0, goals:[]}, checks:{}, customSubjects:[]};
 }
 const kid = () => { const l = kidsList(); return l.find(k => k.id === S.activeKid) || l[0]; };
@@ -499,15 +499,15 @@ function render() {
   if (!kidsList().length) return app.innerHTML = isParent() ? vParentEmpty() : vWelcome();
   const k = kid(); if (!S.activeKid || !kidsList().some(x => x.id === S.activeKid)) S.activeKid = k.id;
   const views = {home:isParent() ? vFamily : vHome, school:vSchool, snack:vSnack, grow:vGrow, me:vMe};
-  app.innerHTML = header(k) + views[U.tab]() + `<div class="credit">BrightKids v${APP_VERSION} · Created by <b>CreanovativeCo</b> ✨</div>` + nav() + (['home','school','snack'].includes(U.tab) ? `<button class="fab" onclick="A.quick()" aria-label="add">+</button>` : '');
+  app.innerHTML = header(k) + views[U.tab]() + `<div class="credit">BrightKids v${APP_VERSION} · Created by <b>CreanovativeCo</b> ✨</div>` + nav() + (['home','school','snack'].includes(U.tab) && !(isParent() && U.tab === 'snack') ? `<button class="fab" onclick="A.quick()" aria-label="add">+</button>` : '');
 }
 function header(k) {
   const p = k.profile, c = currentClass(k);
   return `<div class="top"><button class="kidbtn" onclick="A.kidSwitch()">${avatarHtml(p)}<div class="grow"><div class="nm">${esc(p.nick || p.name)} <span style="font-size:12px;color:#A9AAC2">▾</span></div><div class="sub">${c ? esc(classLabel(c)) : L('Atur kelas di Sekolahku', 'Set class in My School')}</div></div></button>
-  <div class="row">${fam() ? `<button class="ib" onclick="${isParent() ? 'parentRefresh()' : 'A.family()'}" title="Sync">${syncIcon()}</button>` : ''}<button class="ib" onclick="A.toggleLang()" title="Language">${S.lang === 'en' ? '🇬🇧' : '🇮🇩'}</button></div></div>${isParent() ? `<div class="banner bg-sky" style="margin:4px 16px 0;padding:8px 12px;font-size:12.5px">👀 ${L('Mode Orang Tua — melihat catatan', 'Parent Mode — viewing')} ${esc(p.nick || p.name)} · ${L('bisa menambah & mengubah catatan buatan sendiri', 'can add & edit your own records')}</div>` : ''}`;
+  <div class="row">${fam() ? `<button class="ib" onclick="${isParent() ? 'parentRefresh()' : 'A.family()'}" title="Sync">${syncIcon()}</button>` : ''}<button class="ib" onclick="A.toggleLang()" title="Language">${S.lang === 'en' ? '🇬🇧' : '🇮🇩'}</button></div></div>${isParent() ? `<div class="banner bg-sky" style="margin:4px 16px 0;padding:8px 12px;font-size:12.5px">👀 ${L('Mode Orang Tua — melihat catatan', 'Parent Mode — viewing')} ${esc(p.nick || p.name)} · ${L('melihat ringkasan, memberi semangat 💌, menambah & mengubah catatan buatan sendiri', 'summary view, send cheers 💌, add & edit your own records')}</div>` : ''}`;
 }
 function nav() {
-  const t = [['home','🏠',L('Beranda','Home')],['school','📚',L('Sekolah','School')],['snack','🍡',L('Jajan','Snacks')],['grow','🌱',L('Tumbuh','Growth')],['me','🧒',L('Aku','Me')]];
+  const t = [['home','🏠',L('Beranda','Home')],['school','📚',L('Sekolah','School')],['snack',isParent() ? '📅' : '🍡',isParent() ? L('Harian','Daily') : L('Jajan','Snacks')],['grow','🌱',L('Tumbuh','Growth')],['me','🧒',L('Aku','Me')]];
   return `<nav class="bot"><div class="in">${t.map(x => `<button class="${U.tab === x[0] ? 'on' : ''}" onclick="A.tab('${x[0]}')"><span class="i">${x[1]}</span>${x[2]}</button>`).join('')}</div></nav>`;
 }
 
@@ -554,7 +554,7 @@ function vHome() {
   const snacks = k.snacks.filter(s => s.date === td); const spent = snacks.reduce((a, s) => a + (+s.price || 0), 0);
   let html = `<div class="hero"><span class="spark">${mood ? moodOf(mood)[1] : '☀️'}</span><h1>${greet},<br>${esc(p.nick || p.name.split(' ')[0])}! 👋</h1><p>${fmtDate(td, true)}</p>
   <div class="b8 mt small">${L('Gimana perasaanmu hari ini?', 'How do you feel today?')}</div><div class="moods">${MOODS.map(m => `<button class="mood ${mood === m[0] ? 'on' : ''}" onclick="A.mood('${td}','${m[0]}')">${m[1]}<small>${L(m[2], m[3])}</small></button>`).join('')}</div></div>`;
-  html += healthBanners(k);
+  html += healthBanners(k) + vCheerCard(k);
   if (overdue.length) html += `<div class="banner bg-coral" onclick="A.tab('school')">⏰ <span>${L(overdue.length + ' tugas lewat tenggat — yuk dicek!', overdue.length + ' overdue task(s) — take a look!')}</span></div>`;
   html += `<div class="card"><div class="hd"><h3>🗓️ ${L('7 hari ke depan', 'Next 7 days')}</h3><button class="link" onclick="A.tab('school')">${L('Semua', 'All')} →</button></div>${soon.length ? soon.slice(0, 6).map(agendaItem).join('') : `<div class="empty"><span class="e">🌤️</span>${L('Belum ada tugas atau ujian. Santai dulu!', 'No tasks or exams yet. Enjoy!')}</div>`}
   <div class="btns mt"><button class="btn soft sm" onclick="A.paste()">📋 ${L('Tempel pesan guru', 'Paste teacher message')}</button><button class="btn ghost sm" onclick="A.agendaForm()">＋ ${L('Tambah', 'Add')}</button></div></div>`;
@@ -655,7 +655,38 @@ function vClasses() {
 }
 
 /* ---------- SNACKS & MOOD ---------- */
+const CHEER_EMO = ['💪','🌟','👏','❤️','🤗','🎉','😘','👍','🙏','🥳'];
+const cheerRow = (c, own, kidId) => `<div class="item"><div class="emo bg-pink">${esc(c.emoji || '💌')}</div><div class="grow"><div class="ttl" style="white-space:normal">${esc(c.text || L('Semangat!', 'Keep going!'))}</div><div class="meta">💌 ${esc(c.from || '')} · ${fmtDate(c.date)}${c._pending ? ' · ⏳' : ''}</div></div>${own ? `<button class="ib" style="width:34px;height:34px" onclick="A.cheerEdit('${kidId}','${c.id}')" aria-label="edit">✏️</button>` : ''}</div>`;
+function vCheerCard(k) {
+  const td = ds(); const list = (k.cheers || []).filter(c => { const n = diffDays(c.date, td); return n >= 0 && n <= 2; }).sort((a, b) => b.date.localeCompare(a.date));
+  return list.length ? `<div class="card"><div class="hd"><h3>💌 ${L('Semangat dari orang tua', 'Cheers from your parents')}</h3></div>${list.map(c => cheerRow(c, false)).join('')}</div>` : '';
+}
+/* tampilan orang tua: ringkasan harian kedua anak (hanya lihat) + semangat */
+function vDayParent() {
+  const d = U.sday || ds(); const kids = kidsList(); const me = (S.family && S.family.name) || '';
+  let html = `<div class="daynav"><button onclick="A.sday(-1)">‹</button><div class="d">${d === ds() ? L('Hari ini', 'Today') : fmtDate(d)}<div class="small muted">${fmtDate(d, true)}</div></div><button onclick="A.sday(1)" ${d >= ds() ? 'style="opacity:.3" disabled' : ''}>›</button></div>`;
+  html += `<div class="hint" style="margin:0 16px 4px">👀 ${L('Ringkasan dari catatan anak — hanya untuk dilihat. Tulis semangat di bawah tiap anak 💌', 'Summary of the children’s own records — view only. Leave a cheer under each child 💌')}</div>`;
+  html += kids.map(k => {
+    const p = k.profile; const md = (k.moods || {})[d] || {}; const mm = md.m && moodOf(md.m);
+    const list = k.snacks.filter(x => x.date === d).sort((a, b) => (a.time || '').localeCompare(b.time || '')); const spent = list.reduce((a, x) => a + (+x.price || 0), 0);
+    const wk = [...Array(7)].reduce((a, _, i) => a + k.snacks.filter(x => x.date === addDays(d, -i)).reduce((q, x) => q + (+x.price || 0), 0), 0);
+    const tasks = k.agenda.filter(a => a.date === d && (a.type === 'task' || a.type === 'exam' || a.type === 'bring')).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+    const ch = (k.cheers || []).filter(c => c.date === d).sort((a, b) => (a.id || '').localeCompare(b.id || ''));
+    return `<div class="card"><div class="hd"><div class="row" style="min-width:0">${avatarHtml(p, 46)}<div style="min-width:0"><h3>${esc(p.nick || p.name)}</h3><div class="meta">${esc(classLabel(currentClass(k)) || '')}</div></div></div><span class="chip ${mm ? 'pink' : 'gray'}">${mm ? mm[1] + ' ' + L(mm[2], mm[3]) : L('Mood belum diisi', 'No mood yet')}</span></div>
+    ${md.note ? `<div class="hint">💭 “${esc(md.note)}”</div>` : ''}
+    <div class="grid2 mt"><div class="stat bg-peach"><div class="v">${rp(spent)}</div><div class="l">${L('Jajan', 'Snacks')} · ${list.length}×</div></div><div class="stat bg-lav"><div class="v">${rp(wk)}</div><div class="l">${L('Jajan 7 hari', 'Snacks 7 days')}</div></div></div>
+    ${list.length ? list.map(x => { const c = SNACK_CATS.find(q => q[0] === x.cat) || SNACK_CATS[6]; return `<div class="item"><div class="emo bg-peach" style="width:38px;height:38px;font-size:18px">${c[1]}</div><div class="grow"><div class="ttl">${esc(x.name)}</div><div class="meta">${x.time ? '🕒 ' + esc(x.time) + ' · ' : ''}${L(c[2], c[3])}${x.place ? ' · 📍 ' + esc(x.place) : ''}</div></div><div class="b8" style="color:var(--navy)">${rp(x.price)}</div></div>`; }).join('') : `<div class="meta mt">🍽️ ${L('Belum ada jajan dicatat.', 'No snacks logged.')}</div>`}
+    ${tasks.length ? `<div class="b8 small muted mt">📝 ${L('Tugas / ujian hari itu', 'Tasks / exams that day')}</div>${tasks.map(a => `<div class="item ${a.done ? 'done' : ''}"><span class="check ${a.done ? 'on' : ''}">${a.done ? '✓' : ''}</span><div class="grow"><div class="ttl">${esc(a.title || shortSubj(a.subject))}</div><div class="meta">${(TYPES[a.type] || TYPES.info).e} ${L((TYPES[a.type] || TYPES.info).id, (TYPES[a.type] || TYPES.info).en)}${a.score != null && a.score !== '' ? ' · ⭐ ' + a.score : ''}</div></div></div>`).join('')}` : ''}
+    <div class="b8 small muted mt2">💌 ${L('Semangat untuk ', 'Cheer for ')}${esc(p.nick || p.name)}</div>
+    ${ch.map(c => cheerRow(c, c.from === me, k.id)).join('')}
+    <div class="chips mt" data-ck="${k.id}">${CHEER_EMO.map(e => `<button onclick="A.chPick('${k.id}','${e}',this)">${e}</button>`).join('')}</div><input type="hidden" id="che_${k.id}" value="">
+    <input class="mt" id="cht_${k.id}" maxlength="200" placeholder="${L('Tulis semangat… mis. Hebat ya hari ini!', 'Write a cheer… e.g. Proud of you today!')}">
+    <button class="btn block mt" onclick="A.cheerSend('${k.id}','${d}')">💌 ${L('Kirim semangat', 'Send cheer')}</button></div>`;
+  }).join('');
+  return html;
+}
 function vSnack() {
+  if (isParent()) return vDayParent();
   const k = kid(); const d = U.sday || ds(); const list = k.snacks.filter(s => s.date === d).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
   const spent = list.reduce((a, s) => a + (+s.price || 0), 0); const md = k.moods[d] || {};
   const week = [...Array(7)].map((_, i) => { const x = addDays(d, i - 6); return {l:dayName(pd(x).getDay()).slice(0, 3), v:k.snacks.filter(s => s.date === x).reduce((a, s) => a + (+s.price || 0), 0), hi:x === d}; });
@@ -663,6 +694,8 @@ function vSnack() {
   const m30 = k.snacks.filter(s => diffDays(s.date, d) >= 0 && diffDays(s.date, d) < 30); const fav = {}; m30.forEach(s => { const n = s.name.trim().toLowerCase(); fav[n] = fav[n] || {n:s.name, c:0, cat:s.cat}; fav[n].c++; });
   const favs = Object.values(fav).sort((a, b) => b.c - a.c).slice(0, 5);
   let html = `<div class="daynav"><button onclick="A.sday(-1)">‹</button><div class="d">${d === ds() ? L('Hari ini', 'Today') : fmtDate(d)}<div class="small muted">${fmtDate(d, true)}</div></div><button onclick="A.sday(1)" ${d >= ds() ? 'style="opacity:.3" disabled' : ''}>›</button></div>`;
+  const dayCh = (k.cheers || []).filter(c => c.date === d);
+  if (dayCh.length) html += `<div class="card"><div class="hd"><h3>💌 ${L('Semangat dari orang tua', 'Cheers from your parents')}</h3></div>${dayCh.map(c => cheerRow(c, false)).join('')}</div>`;
   html += `<div class="card"><div class="hd"><h3>💭 ${L('Mood hari ini', "Today's mood")}</h3>${md.m ? `<span class="chip pink">${moodOf(md.m)[1]} ${L(moodOf(md.m)[2], moodOf(md.m)[3])}</span>` : ''}</div><div class="moods" style="margin-top:0">${MOODS.map(m => `<button class="mood ${md.m === m[0] ? 'on' : ''}" style="background:#FBF8F5" onclick="A.mood('${d}','${m[0]}')">${m[1]}<small>${L(m[2], m[3])}</small></button>`).join('')}</div>
   <input class="mt" id="mnote" value="${esc(md.note || '')}" placeholder="${L('Hal seru hari ini apa? ✨', 'What was fun today? ✨')}" onchange="A.moodNote('${d}',this.value)"></div>`;
   html += `<div class="card"><div class="hd"><h3>🍡 ${L('Jajan', 'Snacks')}</h3><button class="link" onclick="A.snackForm()">＋ ${L('Tambah', 'Add')}</button></div><div class="grid2"><div class="stat bg-peach"><div class="v">${rp(spent)}</div><div class="l">${L('Total jajan', 'Total spent')}</div></div><div class="stat bg-mint"><div class="v">${k.pocket.daily ? rp(k.pocket.daily - spent) : '—'}</div><div class="l">${L('Sisa uang saku', 'Pocket money left')} ${k.pocket.daily ? '' : `· <a onclick="A.pocketForm()">${L('atur', 'set')}</a>`}</div></div></div>
@@ -844,7 +877,7 @@ const A = {
   moodNote(d, v) { const k = kid(); k.moods[d] = {...(k.moods[d] || {}), note:v}; save(); },
   check(date, t) { const k = kid(); const c = k.checks[date] = k.checks[date] || []; const i = c.indexOf(t); i >= 0 ? c.splice(i, 1) : c.push(t); Object.keys(k.checks).forEach(d => { if (d < addDays(ds(), -14)) delete k.checks[d]; }); save(); render(); },
   quick() {
-    openSheet(`<div class="grid2">${[['📋',L('Tempel pesan guru', 'Paste message'),'A.paste()','lav'],['📝',L('Tugas / ujian', 'Task / exam'),'A.agendaForm()','peach'],['🍡',L('Catat jajan', 'Log snack'),'A.snackForm()','mint'],['📷',L('Scan rapor', 'Scan report'),'A.scan()','sky'],['📏',L('Tinggi & berat', 'Height & weight'),'A.growForm()','pink'],['🏆',L('Prestasi', 'Achievement'),'A.achForm()','lav'],['🩺',L('Mata/gigi/imunisasi', 'Eyes/teeth/vaccines'),'A.healthForm()','mint'],['📤',L('Ringkasan mingguan', 'Weekly summary'),'A.weekly()','sky']].map(x => `<button class="stat bg-${x[3]}" style="text-align:left" onclick="${x[2]}"><div style="font-size:30px">${x[0]}</div><div class="b8" style="color:var(--navy)">${x[1]}</div></button>`).join('')}</div>`, '✨ ' + L('Tambah cepat', 'Quick add'));
+    openSheet(`<div class="grid2">${[['📋',L('Tempel pesan guru', 'Paste message'),'A.paste()','lav'],['📝',L('Tugas / ujian', 'Task / exam'),'A.agendaForm()','peach'],['🍡',L('Catat jajan', 'Log snack'),'A.snackForm()','mint'],['📷',L('Scan rapor', 'Scan report'),'A.scan()','sky'],['📏',L('Tinggi & berat', 'Height & weight'),'A.growForm()','pink'],['🏆',L('Prestasi', 'Achievement'),'A.achForm()','lav'],['🩺',L('Mata/gigi/imunisasi', 'Eyes/teeth/vaccines'),'A.healthForm()','mint'],['📤',L('Ringkasan mingguan', 'Weekly summary'),'A.weekly()','sky']].filter(x => !(isParent() && x[2] === 'A.snackForm()')).map(x => `<button class="stat bg-${x[3]}" style="text-align:left" onclick="${x[2]}"><div style="font-size:30px">${x[0]}</div><div class="b8" style="color:var(--navy)">${x[1]}</div></button>`).join('')}</div>`, '✨ ' + L('Tambah cepat', 'Quick add'));
   },
   /* agenda */
   paste() {
@@ -1126,6 +1159,28 @@ const A = {
   },
   async achDel(id) { const k = kid(); const a = k.achievements.find(x => x.id === id); if (a.photo) await PDB.del(a.photo).catch(() => {}); k.achievements = k.achievements.filter(x => x.id !== id); save(); closeSheet(); render(); },
   /* backup & share */
+  /* semangat dari orang tua */
+  chPick(kidId, e, btn) { const h = $('che_' + kidId); const on = h.value === e; h.value = on ? '' : e; document.querySelectorAll('[data-ck="' + kidId + '"] button').forEach(b => b.classList.remove('on')); if (!on) btn.classList.add('on'); },
+  cheerSend(kidId, d) {
+    const e = $('che_' + kidId).value, t = $('cht_' + kidId).value.trim();
+    if (!e && !t) return toast(L('Pilih emoji atau tulis semangatnya dulu 🙂', 'Pick an emoji or write a cheer first 🙂'));
+    const prev = S.activeKid; S.activeKid = kidId; parentSend('cheer', {id:uid(), date:d, emoji:e, text:t}); S.activeKid = prev; render();
+  },
+  cheerEdit(kidId, id) {
+    const k = kidsList().find(x => x.id === kidId); const c = k && (k.cheers || []).find(x => x.id === id); if (!c) return;
+    openSheet(`<div class="chips" data-ck="ed">${CHEER_EMO.map(e => `<button class="${c.emoji === e ? 'on' : ''}" onclick="A.chPick('ed','${e}',this)">${e}</button>`).join('')}</div><input type="hidden" id="che_ed" value="${esc(c.emoji || '')}">
+    <input class="mt" id="cht_ed" maxlength="200" value="${esc(c.text || '')}">
+    <button class="btn block mt2" onclick="A.cheerSave('${kidId}','${id}')">💾 ${L('Simpan', 'Save')}</button><button class="btn danger block mt" onclick="A.cheerDel('${kidId}','${id}')">🗑️ ${L('Hapus', 'Delete')}</button>`, '✏️ ' + L('Ubah semangat', 'Edit cheer'));
+  },
+  cheerSave(kidId, id) {
+    const k = kidsList().find(x => x.id === kidId); const c = k && (k.cheers || []).find(x => x.id === id); if (!c) return;
+    const e = $('che_ed').value, t = $('cht_ed').value.trim(); if (!e && !t) return toast(L('Isi emoji atau tulisan', 'Add an emoji or text'));
+    closeSheet(); const prev = S.activeKid; S.activeKid = kidId; parentSend('cheer', {id, date:c.date, emoji:e, text:t}, 'edit'); S.activeKid = prev; render();
+  },
+  cheerDel(kidId, id) {
+    if (!confirm(L('Hapus semangat ini? Di HP anak juga hilang.', 'Delete this cheer? It disappears on the child’s phone too.'))) return;
+    closeSheet(); const prev = S.activeKid; S.activeKid = kidId; parentSend('cheer', {id}, 'del'); S.activeKid = prev; render();
+  },
   /* ringkasan mingguan untuk WhatsApp */
   weekly() {
     const ks = kidsList(); if (!ks.length) return toast(L('Belum ada data anak', 'No children yet'));
@@ -1239,7 +1294,7 @@ async function api(body, url, key) {
   return j;
 }
 function normKid(k) { const b = newKid((k.profile && k.profile.name) || ''); return {...b, ...k, profile:{...b.profile, ...(k.profile || {})}, pocket:{...b.pocket, ...(k.pocket || {})}, schedule:{...b.schedule, ...(k.schedule || {})}}; }
-const KIND_ARR = {agenda:'agenda', growth:'growth', report:'reports', achievement:'achievements', class:'classes', health:'health'};
+const KIND_ARR = {agenda:'agenda', growth:'growth', report:'reports', achievement:'achievements', class:'classes', health:'health', cheer:'cheers'};
 function mergeOne(k, kind, item) {
   if (kind === 'schedule') { k.schedule[item.day] = item.rows || []; return true; }
   const arr = KIND_ARR[kind]; if (!arr) return false;
@@ -1333,7 +1388,7 @@ function vFamily() {
     ${healthBanners(k, false).replace(/class="banner/g, 'style="margin:10px 0 0" class="banner')}
     ${over ? `<div class="banner bg-coral" style="margin:10px 0 0">⏰ ${over} ${L('tugas lewat tenggat', 'overdue task(s)')}</div>` : ''}
     <div class="mt">${soon.length ? soon.slice(0, 4).map(agendaItem).join('') : `<div class="meta">🌤️ ${L('Tidak ada tugas/ujian 7 hari ke depan', 'No tasks/exams in the next 7 days')}</div>`}</div>
-    <div class="btns mt"><button class="btn soft sm" onclick="A.useKid('${k.id}');A.agendaForm()">＋ ${L('Tugas / pengingat', 'Task / reminder')}</button><button class="btn ghost sm" onclick="A.useKid('${k.id}');A.paste()">📋 ${L('Tempel pesan guru', 'Paste message')}</button></div></div>`;
+    <div class="btns mt"><button class="btn sm" onclick="A.useKid('${k.id}');A.tab('snack')">💌 ${L('Ringkasan harian & semangat', 'Daily summary & cheer')}</button><button class="btn soft sm" onclick="A.useKid('${k.id}');A.agendaForm()">＋ ${L('Tugas / pengingat', 'Task / reminder')}</button><button class="btn ghost sm" onclick="A.useKid('${k.id}');A.paste()">📋 ${L('Tempel pesan guru', 'Paste message')}</button></div></div>`;
   }).join('');
   if (f.err) html += `<div class="banner bg-coral">⚠️ ${L('Gagal memuat data terbaru', 'Could not load latest data')}: ${esc(f.err)}</div>`;
   return html;
