@@ -147,7 +147,7 @@ a{color:#6650C8;font-weight:800}
    Created by CreanovativeCo
    Data tersimpan di HP (localStorage + IndexedDB untuk foto)
    ========================================================= */
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 /* KODE UNDANGAN — disimpan sebagai "sidik jari" (hash), bukan tulisan asli.
    Untuk mengganti: buka file "buat-kode-undangan.html" di HP/laptop, ketik kode baru,
    lalu salin baris yang dihasilkan dan ganti baris INVITE_HASHES di bawah ini. */
@@ -251,7 +251,7 @@ function pickFile(accept = 'image/*', capture) {
 function newKid(name) {
   return {id:uid(), profile:{name, nick:'', avatar:'🦁', photo:null, birth:'', gender:'', blood:'', allergy:'', shirt:'', shoe:'', hobby:'', dream:'', favFood:'', favColor:'', nis:'', nisn:'', note:''},
     classes:[], reports:[], agenda:[], schedule:{1:[],2:[],3:[],4:[],5:[],6:[]}, snacks:[], moods:{}, growth:[], health:[], cheers:[], achievements:[],
-    pocket:{daily:0, goals:[]}, checks:{}, customSubjects:[]};
+    pocket:{daily:0, goals:[]}, checks:{}, customSubjects:[], allow:[], weekSaved:{}, menus:[], mealMark:{}, uniform:{}, dnote:{}};
 }
 const kid = () => { const l = kidsList(); return l.find(k => k.id === S.activeKid) || l[0]; };
 function currentClass(k) {
@@ -551,22 +551,127 @@ function vHome() {
   const overdue = open.filter(a => a.date < td && a.type === 'task');
   const soon = k.agenda.filter(a => !a.done && a.date && a.date >= td && diffDays(td, a.date) <= 7).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   const bring = bringList(k, tm); const chk = k.checks[tm] || [];
-  const snacks = k.snacks.filter(s => s.date === td); const spent = snacks.reduce((a, s) => a + (+s.price || 0), 0);
+  const snacks = k.snacks.filter(s => s.date === td); const spent = snacks.reduce((a, s) => a + (+s.price || 0), 0); const wcur = weekCalc(k, monOf(td));
   let html = `<div class="hero"><span class="spark">${mood ? moodOf(mood)[1] : '☀️'}</span><h1>${greet},<br>${esc(p.nick || p.name.split(' ')[0])}! 👋</h1><p>${fmtDate(td, true)}</p>
   <div class="b8 mt small">${L('Gimana perasaanmu hari ini?', 'How do you feel today?')}</div><div class="moods">${MOODS.map(m => `<button class="mood ${mood === m[0] ? 'on' : ''}" onclick="A.mood('${td}','${m[0]}')">${m[1]}<small>${L(m[2], m[3])}</small></button>`).join('')}</div></div>`;
-  html += healthBanners(k) + vCheerCard(k);
+  html += healthBanners(k) + vCheerCard(k) + vTodayCard(k) + vMenuCard(k, td, true);
   if (overdue.length) html += `<div class="banner bg-coral" onclick="A.tab('school')">⏰ <span>${L(overdue.length + ' tugas lewat tenggat — yuk dicek!', overdue.length + ' overdue task(s) — take a look!')}</span></div>`;
   html += `<div class="card"><div class="hd"><h3>🗓️ ${L('7 hari ke depan', 'Next 7 days')}</h3><button class="link" onclick="A.tab('school')">${L('Semua', 'All')} →</button></div>${soon.length ? soon.slice(0, 6).map(agendaItem).join('') : `<div class="empty"><span class="e">🌤️</span>${L('Belum ada tugas atau ujian. Santai dulu!', 'No tasks or exams yet. Enjoy!')}</div>`}
   <div class="btns mt"><button class="btn soft sm" onclick="A.paste()">📋 ${L('Tempel pesan guru', 'Paste teacher message')}</button><button class="btn ghost sm" onclick="A.agendaForm()">＋ ${L('Tambah', 'Add')}</button></div></div>`;
   html += `<div class="card"><div class="hd"><h3>🎒 ${L('Bawa apa besok?', 'What to bring tomorrow?')}</h3><span class="chip mint">${dayName(pd(tm).getDay())}</span></div>${bring.length ? bring.map(b => { const on = chk.includes(b.t); return `<div class="item ${on ? 'done' : ''}" onclick="A.check('${tm}',${esc(JSON.stringify(b.t))})"><span class="check ${on ? 'on' : ''}">${on ? '✓' : ''}</span><div class="grow"><div class="ttl">${esc(b.t)}</div><div class="meta">${esc(b.from)}</div></div></div>`; }).join('') : `<div class="empty"><span class="e">🎒</span>${L('Belum ada. Isi jadwal pelajaran biar otomatis muncul.', 'Nothing yet. Fill the class schedule to see it here.')}</div>`}</div>`;
-  html += `<div class="card"><div class="hd"><h3>🍡 ${L('Jajan hari ini', "Today's snacks")}</h3><button class="link" onclick="A.tab('snack')">${L('Detail', 'Details')} →</button></div><div class="grid2"><div class="stat bg-peach"><div class="v">${rp(spent)}</div><div class="l">${snacks.length} ${L('jajanan', 'items')}</div></div><div class="stat bg-mint"><div class="v">${k.pocket.daily ? rp(Math.max(0, k.pocket.daily - spent)) : '—'}</div><div class="l">${L('Sisa uang saku', 'Pocket money left')}</div></div></div></div>`;
+  html += `<div class="card"><div class="hd"><h3>🍡 ${L('Jajan hari ini', "Today's snacks")}</h3><button class="link" onclick="A.tab('snack')">${L('Detail', 'Details')} →</button></div><div class="grid2"><div class="stat bg-peach"><div class="v">${rp(spent)}</div><div class="l">${snacks.length} ${L('jajanan', 'items')}</div></div><div class="stat bg-mint"><div class="v" style="${negCol(wcur.left)}">${wcur.has ? rp(wcur.left) : '—'}</div><div class="l">${L('Sisa uang saku minggu ini', 'Pocket money left this week')}</div></div></div></div>`;
   html += `<div class="card"><div class="hd"><h3>🏅 ${L('Lencana', 'Badges')}</h3></div><div class="badges">${badges(k).map(b => `<div class="badge ${b.ok ? '' : 'off'}"><span class="b">${b.e}</span><small>${b.l}</small></div>`).join('')}</div></div>`;
   return html;
+}
+
+/* ---------- v1.4: uang saku mingguan, jadwal hari ini, menu catering ---------- */
+const monOf = s => addDays(s, -((pd(s).getDay() + 6) % 7));
+const allowOf = (k, w) => (k.allow || []).filter(a => a.week === w);
+const spentIn = (k, a, b) => k.snacks.filter(x => x.date >= a && x.date <= b).reduce((q, x) => q + (+x.price || 0), 0);
+function weekCalc(k, W) {
+  const al = k.allow || []; const z = {w:W, base:0, carry:0, spent:0, left:0, saved:0, out:0, has:false, decided:false};
+  if (!al.length) return z;
+  const first = al.map(a => a.week).sort()[0]; if (W < first) return {...z, spent:spentIn(k, W, addDays(W, 6))};
+  let carry = 0, r = z;
+  for (let w = first, n = 0; w <= W && n < 520; w = addDays(w, 7), n++) {
+    const base = allowOf(k, w).reduce((q, x) => q + (+x.amt || 0), 0), spent = spentIn(k, w, addDays(w, 6)), left = base + carry - spent;
+    const ws = (k.weekSaved || {})[w], saved = +ws || 0;
+    r = {w, base, carry, spent, left, saved, out:left - saved, has:allowOf(k, w).length > 0, decided:ws !== undefined};
+    carry = r.out;
+  }
+  return r;
+}
+const canAllow = () => isParent() || !fam();
+const negCol = n => n < 0 ? 'color:#C98A8A' : '';
+const wkRange = w => fmtDate(w) + ' – ' + fmtDate(addDays(w, 6));
+function vAllowCard(k) {
+  const td = ds(), W = monOf(td), c = weekCalc(k, W), dow = pd(td).getDay(); const daysLeft = dow >= 1 && dow <= 5 ? 6 - dow : 0;
+  const prev = weekCalc(k, addDays(W, -7)); const goals = (k.pocket && k.pocket.goals) || [];
+  const askRest = !isParent() && prev.has && prev.left > 0 && !prev.decided && goals.length;
+  let h = `<div class="card"><div class="hd"><h3>💵 ${L('Uang saku minggu ini', 'Pocket money this week')}</h3><span class="chip">${fmtDate(W)} – ${fmtDate(addDays(W, 6))}</span></div>`;
+  if (!c.has) {
+    h += `<div class="empty"><span class="e">💵</span>${canAllow() ? L('Belum diisi untuk minggu ini.', 'Not set for this week yet.') : L('Belum diisi — minta Mommy/Daddy mengisinya ya 🙏', 'Not set yet — ask Mum/Dad to fill it in 🙏')}</div>`;
+    if (c.carry) h += `<div class="meta">${L('Bawaan minggu lalu', 'Carried over')}: <b style="${negCol(c.carry)}">${rp(c.carry)}</b></div>`;
+  } else {
+    const tot = c.base + c.carry; const pc = tot > 0 ? Math.min(100, Math.round(c.spent / tot * 100)) : 100;
+    h += `<div class="grid3"><div class="stat bg-lav" style="padding:10px"><div class="v" style="font-size:17px">${rp(c.base)}</div><div class="l">${L('Masuk', 'Given')}${c.carry ? ' · ' + L('bawaan ', 'carry ') + rp(c.carry) : ''}</div></div><div class="stat bg-peach" style="padding:10px"><div class="v" style="font-size:17px">${rp(c.spent)}</div><div class="l">${L('Jajan', 'Spent')}</div></div><div class="stat bg-mint" style="padding:10px"><div class="v" style="font-size:17px;${negCol(c.left)}">${rp(c.left)}</div><div class="l">${L('Sisa', 'Left')}</div></div></div>
+    <div class="prog mt"><i style="width:${pc}%"></i></div>
+    ${c.left > 0 && daysLeft > 0 ? `<div class="hint">🎯 ${L('Biar cukup: ≈ ', 'To make it last: ≈ ')}<b>${rp(c.left / daysLeft)}</b>${L('/hari untuk ' + daysLeft + ' hari sekolah lagi', '/day for ' + daysLeft + ' more school day(s)')}</div>` : ''}
+    ${c.left < 0 ? `<div class="hint" style="background:#FBEFEF">${L('Sisanya minus — dibawa ke minggu depan ya 🙂', 'Overspent — it carries over to next week 🙂')}</div>` : ''}`;
+  }
+  if (askRest) h += `<div class="banner bg-mint" style="margin:10px 0 0" onclick="A.restForm('${addDays(W, -7)}')">🐷 <span>${L('Sisa minggu lalu ' + rp(prev.left) + ' — ditabung atau dibawa?', 'Last week’s leftover ' + rp(prev.left) + ' — save or carry over?')}</span></div>`;
+  h += `<div class="btns mt">${canAllow() ? `<button class="btn sm" onclick="A.allowForm()">✏️ ${L('Isi / ubah uang saku', 'Set pocket money')}</button>` : ''}<button class="btn ghost sm" onclick="A.allowHist('${k.id}')">📜 ${L('Riwayat', 'History')}</button></div></div>`;
+  return h;
+}
+/* ---- jadwal: kartu hari ini, impor ---- */
+function vTodayCard(k) {
+  const td = ds(), dow = pd(td).getDay(), rows = k.schedule[dow] || [], u = (k.uniform || {})[dow], n = (k.dnote || {})[dow];
+  if (!rows.length && !u) return '';
+  return `<div class="card"><div class="hd"><h3>📚 ${L('Pelajaran hari ini', "Today's lessons")}</h3><span class="chip mint">${dayName(dow)}</span></div>${u ? `<div class="hint" style="margin:0 0 8px">👔 ${L('Seragam', 'Uniform')}: <b>${esc(u)}</b></div>` : ''}
+  ${rows.map(r => `<div class="item"><div class="emo bg-lav" style="width:38px;height:38px;font-size:20px">${subjEmoji(r.subject)}</div><div class="grow"><div class="ttl">${esc(r.subject)}</div>${r.time || r.bring ? `<div class="meta">${r.time ? '🕒 ' + esc(r.time) : ''}${r.time && r.bring ? ' · ' : ''}${r.bring ? '🎒 ' + esc(r.bring) : ''}</div>` : ''}</div></div>`).join('')}${n ? `<div class="meta mt">ℹ️ ${esc(n)}</div>` : ''}</div>`;
+}
+function todayLine(k) {
+  const dow = pd(ds()).getDay(), rows = k.schedule[dow] || [], u = (k.uniform || {})[dow]; if (!rows.length && !u) return '';
+  return `<div class="meta mt">📚 ${rows.length ? rows.map(r => esc(shortSubj(r.subject) || r.subject)).join(' · ') : L('tidak ada jadwal', 'no lessons')}${u ? '<br>👔 ' + esc(u) : ''}</div>`;
+}
+const DAYRX = "(senin|selasa|rabu|kamis|jum'?at|sabtu|monday|tuesday|wednesday|thursday|friday|saturday)";
+const DAYIDX = {senin:1, monday:1, selasa:2, tuesday:2, rabu:3, wednesday:3, kamis:4, thursday:4, jumat:5, "jum'at":5, friday:5, sabtu:6, saturday:6};
+function parseSchedule(text) {
+  text = String(text || '').trim(); const out = {}; if (!text) return out;
+  if (text[0] === '{') {
+    try { const j = JSON.parse(text); const sc = j.schedule || {}, un = j.uniform || {}, nt = j.note || j.dnote || {};
+      [1,2,3,4,5,6].forEach(d => { if (sc[d] || un[d] || nt[d]) out[d] = {rows:(sc[d] || []).map(r => ({subject:String(r.subject || '').trim(), time:r.time || '', bring:r.bring || ''})).filter(r => r.subject), uniform:un[d] || '', note:nt[d] || ''}; }); } catch (e) {}
+    return out;
+  }
+  let cur = null; const hx = new RegExp('^\\s*[#*\\-]*\\s*' + DAYRX + "\\s*[:\\-]?\\s*$", 'i'), tx = /^\s*[-•*]?\s*(\d{1,2}[.:]\d{2})\s*[-–—]\s*(\d{1,2}[.:]\d{2})\s*[|,;\t ]\s*(.+)$/;
+  text.split(/\r?\n/).forEach(line => {
+    const l = line.trim(); if (!l) return; const hm = l.match(hx);
+    if (hm) { cur = DAYIDX[hm[1].toLowerCase().replace('’', "'")]; out[cur] = out[cur] || {rows:[], uniform:'', note:''}; return; }
+    if (!cur) return;
+    let m = l.match(/^(seragam|uniform)\s*[:=]\s*(.+)$/i); if (m) { out[cur].uniform = m[2].trim(); return; }
+    m = l.match(/^(catatan|note)\s*[:=]\s*(.+)$/i); if (m) { out[cur].note = m[2].trim(); return; }
+    m = l.match(tx); let time = '', rest = l;
+    if (m) { time = m[1].replace(':', '.').padStart(5, '0') + '-' + m[2].replace(':', '.').padStart(5, '0'); rest = m[3]; }
+    const parts = rest.split('|').map(x => x.trim()); const subject = parts[0]; if (!subject) return;
+    out[cur].rows.push({subject, time, bring:(parts[1] || '').replace(/^(bawa|bring)\s*[:=]\s*/i, '')});
+  });
+  return out;
+}
+/* ---- menu catering ---- */
+const MEAL_AMT = [['habis','😋','Habis','All gone'],['setengah','🙂','Setengah','Half'],['sedikit','😕','Sedikit','A little']];
+const MEAL_TASTE = [['enak','👍','Enak','Yummy'],['kurang','👎','Kurang suka','Not a fan']];
+const menuOfWeek = (k, W) => (k.menus || []).find(m => m.week === W);
+const menuOfDay = (k, d) => { const m = menuOfWeek(k, monOf(d)); return (m && m.days && m.days[pd(d).getDay()]) || []; };
+function vMenuCard(k, d, interactive) {
+  const items = menuOfDay(k, d); const dow = pd(d).getDay(); if (!items.length) return '';
+  const mk = (k.mealMark || {})[d] || {};
+  const chips = (arr, key) => arr.map(x => `<button class="${mk[key] === x[0] ? 'on' : ''}" ${interactive ? `onclick="A.mealMark('${d}','${key}','${x[0]}')"` : 'style="pointer-events:none"'}>${x[1]} ${L(x[2], x[3])}</button>`).join('');
+  return `<div class="card"><div class="hd"><h3>🍱 ${d === ds() ? L('Catering hari ini', "Today's catering") : L('Catering', 'Catering') + ' ' + dayName(dow)}</h3><button class="link" onclick="A.menuHist('${k.id}')">📜 ${L('Riwayat', 'History')}</button></div>
+  <div class="chips">${items.map(i => `<span class="chip peach" style="white-space:normal">${esc(i)}</span>`).join('')}</div>
+  ${interactive ? `<div class="b8 small muted mt">${L('Makannya tadi gimana?', 'How was lunch?')}</div><div class="chips mt">${chips(MEAL_AMT, 'amt')}</div><div class="chips mt">${chips(MEAL_TASTE, 'taste')}</div>` : (mk.amt || mk.taste ? `<div class="chips mt">${chips(MEAL_AMT, 'amt')}${chips(MEAL_TASTE, 'taste')}</div>` : `<div class="meta mt">${L('Belum ada tanda dari anak', 'No mark from child yet')}</div>`)}</div>`;
+}
+function parentTodo() {
+  if (!isParent()) return ''; const kids = kidsList(); if (!kids.length) return ''; const td = ds(), dow = pd(td).getDay(), tw = monOf(td), nw = addDays(tw, 7); let h = '';
+  const aw = dow === 0 ? nw : (dow >= 1 && dow <= 3 ? tw : null);
+  if (aw && kids.some(k => !allowOf(k, aw).length)) h += `<div class="banner bg-peach" onclick="A.allowForm('${aw}')">💵 <span>${aw === nw ? L('Minggu malam: isi uang saku minggu depan', 'Sunday night: set next week’s pocket money') : L('Uang saku minggu ini belum diisi', 'This week’s pocket money is not set')}</span></div>`;
+  const mw = (dow === 0 || dow >= 5) ? nw : (dow >= 1 && dow <= 2 ? tw : null);
+  if (mw && kids.some(k => !menuOfWeek(k, mw))) h += `<div class="banner bg-peach" onclick="A.menuForm('${mw}')">🍱 <span>${mw === nw ? L('Isi menu catering minggu depan', 'Add next week’s catering menu') : L('Menu catering minggu ini belum diisi', 'This week’s catering menu is missing')}</span></div>`;
+  return h;
+}
+function parseMenu(text) {
+  const out = {}; let cur = null; const hx = new RegExp('^\\s*[#*\\-]*\\s*' + DAYRX + "\\b\\s*[:\\-]?\\s*(.*)$", 'i');
+  String(text || '').split(/\r?\n/).forEach(line => {
+    let l = line.trim(); if (!l) return; const m = l.match(hx);
+    if (m) { cur = DAYIDX[m[1].toLowerCase()]; out[cur] = out[cur] || []; l = (m[2] || '').trim(); if (!l) return; l.split(/[,;|]/).map(x => x.trim()).filter(Boolean).forEach(x => out[cur].push(x)); return; }
+    if (cur) out[cur].push(l.replace(/^[-•*]\s*/, ''));
+  });
+  return out;
 }
 function bringList(k, date) {
   const out = []; const dow = pd(date).getDay();
   k.agenda.filter(a => a.date === date && !a.done).forEach(a => { (a.bring || []).forEach(b => out.push({t:b, from:(TYPES[a.type] || TYPES.info).e + ' ' + (a.title || '')})); if (a.type === 'exam') out.push({t:L('Belajar untuk ', 'Study for ') + (shortSubj(a.subject) || a.title), from:'🧪 ' + L('Ujian', 'Exam')}); });
   (k.schedule[dow] || []).forEach(r => { if (r.bring) r.bring.split(/,|;/).map(x => x.trim()).filter(Boolean).forEach(b => out.push({t:b, from:subjEmoji(r.subject) + ' ' + shortSubj(r.subject)})); });
+  const un = (k.uniform || {})[dow]; if (un) out.unshift({t:L('Seragam: ', 'Uniform: ') + un, from:'👔 ' + L('Seragam', 'Uniform')});
   const seen = new Set(); return out.filter(o => { const key = o.t.toLowerCase(); if (seen.has(key)) return false; seen.add(key); return true; });
 }
 function moodStreak(k) { let n = 0, d = ds(); if (!k.moods[d]) d = addDays(d, -1); while (k.moods[d]) { n++; d = addDays(d, -1); } return n; }
@@ -613,9 +718,9 @@ function vAgenda() {
 }
 function vSched() {
   const k = kid(); const today = new Date().getDay();
-  return `<div class="card"><div class="hint" style="margin:0">${L('Isi pelajaran tiap hari + barang yang perlu dibawa. Nanti muncul otomatis di “Bawa apa besok?”.', 'Fill subjects for each day + things to bring. They show up in “What to bring tomorrow?”.')}</div></div>` +
+  return `<div class="card"><div class="hint" style="margin:0">${L('Isi pelajaran tiap hari + barang yang perlu dibawa. Nanti muncul otomatis di “Bawa apa besok?”.', 'Fill subjects for each day + things to bring. They show up in “What to bring tomorrow?”.')}</div><button class="btn soft sm mt" onclick="A.impForm()">📥 ${L('Impor jadwal (tempel / file)', 'Import timetable (paste / file)')}</button></div>` +
   [1,2,3,4,5,6].map(d => { const rows = k.schedule[d] || []; return `<div class="card" ${d === today ? 'style="border:2.5px solid var(--lav)"' : ''}><div class="hd"><h3 style="font-size:17px">${['','🟣','🔵','🟢','🟠','🩷','⚪'][d]} ${dayName(d)} ${d === today ? `<span class="chip">${L('Hari ini', 'Today')}</span>` : ''}</h3><button class="link" onclick="A.schedEdit(${d})">✏️ ${L('Ubah', 'Edit')}</button></div>
-  ${rows.length ? rows.map(r => `<div class="item"><div class="emo bg-lav" style="width:38px;height:38px;font-size:20px">${subjEmoji(r.subject)}</div><div class="grow"><div class="ttl">${esc(r.subject)}</div>${r.time || r.bring ? `<div class="meta">${r.time ? '🕒 ' + esc(r.time) : ''}${r.time && r.bring ? ' · ' : ''}${r.bring ? '🎒 ' + esc(r.bring) : ''}</div>` : ''}</div></div>`).join('') : `<div class="meta">${L('Belum diisi', 'Empty')}</div>`}</div>`; }).join('');
+  ${(k.uniform || {})[d] ? `<div class="hint" style="margin:0 0 8px">👔 ${L('Seragam', 'Uniform')}: <b>${esc(k.uniform[d])}</b></div>` : ''}${rows.length ? rows.map(r => `<div class="item"><div class="emo bg-lav" style="width:38px;height:38px;font-size:20px">${subjEmoji(r.subject)}</div><div class="grow"><div class="ttl">${esc(r.subject)}</div>${r.time || r.bring ? `<div class="meta">${r.time ? '🕒 ' + esc(r.time) : ''}${r.time && r.bring ? ' · ' : ''}${r.bring ? '🎒 ' + esc(r.bring) : ''}</div>` : ''}</div></div>`).join('') : `<div class="meta">${L('Belum diisi', 'Empty')}</div>`}${(k.dnote || {})[d] ? `<div class="meta mt">ℹ️ ${esc(k.dnote[d])}</div>` : ''}</div>`; }).join('');
 }
 function sortKey(r) { const y = parseInt((r.year || '').slice(0, 4)) || (2000 + (+r.grade || 0)); return y * 100 + (+r.sem || 1) * 10 + ({PTS:1, PAS:2, AKHIR:3, LAIN:4}[r.type] || 4); }
 const sortedReports = k => [...k.reports].sort((a, b) => sortKey(a) - sortKey(b));
@@ -665,7 +770,7 @@ function vCheerCard(k) {
 function vDayParent() {
   const d = U.sday || ds(); const kids = kidsList(); const me = (S.family && S.family.name) || '';
   let html = `<div class="daynav"><button onclick="A.sday(-1)">‹</button><div class="d">${d === ds() ? L('Hari ini', 'Today') : fmtDate(d)}<div class="small muted">${fmtDate(d, true)}</div></div><button onclick="A.sday(1)" ${d >= ds() ? 'style="opacity:.3" disabled' : ''}>›</button></div>`;
-  html += `<div class="hint" style="margin:0 16px 4px">👀 ${L('Ringkasan dari catatan anak — hanya untuk dilihat. Tulis semangat di bawah tiap anak 💌', 'Summary of the children’s own records — view only. Leave a cheer under each child 💌')}</div>`;
+  html += `<div class="hint" style="margin:0 16px 4px">👀 ${L('Ringkasan dari catatan anak — hanya untuk dilihat. Tulis semangat di bawah tiap anak 💌', 'Summary of the children’s own records — view only. Leave a cheer under each child 💌')}</div><div class="btns" style="margin:8px 16px"><button class="btn soft sm" onclick="A.allowForm()">💵 ${L('Uang saku', 'Pocket money')}</button><button class="btn soft sm" onclick="A.menuForm()">🍱 ${L('Menu catering', 'Catering menu')}</button></div>`;
   html += kids.map(k => {
     const p = k.profile; const md = (k.moods || {})[d] || {}; const mm = md.m && moodOf(md.m);
     const list = k.snacks.filter(x => x.date === d).sort((a, b) => (a.time || '').localeCompare(b.time || '')); const spent = list.reduce((a, x) => a + (+x.price || 0), 0);
@@ -675,7 +780,9 @@ function vDayParent() {
     return `<div class="card"><div class="hd"><div class="row" style="min-width:0">${avatarHtml(p, 46)}<div style="min-width:0"><h3>${esc(p.nick || p.name)}</h3><div class="meta">${esc(classLabel(currentClass(k)) || '')}</div></div></div><span class="chip ${mm ? 'pink' : 'gray'}">${mm ? mm[1] + ' ' + L(mm[2], mm[3]) : L('Mood belum diisi', 'No mood yet')}</span></div>
     ${md.note ? `<div class="hint">💭 “${esc(md.note)}”</div>` : ''}
     <div class="grid2 mt"><div class="stat bg-peach"><div class="v">${rp(spent)}</div><div class="l">${L('Jajan', 'Snacks')} · ${list.length}×</div></div><div class="stat bg-lav"><div class="v">${rp(wk)}</div><div class="l">${L('Jajan 7 hari', 'Snacks 7 days')}</div></div></div>
+    <div class="meta mt">💵 ${(() => { const c = weekCalc(k, monOf(d)); return c.has ? L('Uang saku minggu itu', 'Pocket money that week') + ': ' + rp(c.base) + (c.carry ? ' (+' + rp(c.carry) + ')' : '') + ' · ' + L('sisa', 'left') + ' <b style="' + negCol(c.left) + '">' + rp(c.left) + '</b>' : L('Uang saku minggu itu belum diisi', 'No pocket money set that week'); })()} · <a onclick="A.allowHist('${k.id}')">${L('riwayat', 'history')}</a></div>
     ${list.length ? list.map(x => { const c = SNACK_CATS.find(q => q[0] === x.cat) || SNACK_CATS[6]; return `<div class="item"><div class="emo bg-peach" style="width:38px;height:38px;font-size:18px">${c[1]}</div><div class="grow"><div class="ttl">${esc(x.name)}</div><div class="meta">${x.time ? '🕒 ' + esc(x.time) + ' · ' : ''}${L(c[2], c[3])}${x.place ? ' · 📍 ' + esc(x.place) : ''}</div></div><div class="b8" style="color:var(--navy)">${rp(x.price)}</div></div>`; }).join('') : `<div class="meta mt">🍽️ ${L('Belum ada jajan dicatat.', 'No snacks logged.')}</div>`}
+    ${menuOfDay(k, d).length ? `<div class="b8 small muted mt">🍱 ${L('Catering hari itu', 'Catering that day')}</div><div class="chips mt">${menuOfDay(k, d).map(i => `<span class="chip peach" style="white-space:normal">${esc(i)}</span>`).join('')}</div>${((k.mealMark || {})[d] || {}).amt || ((k.mealMark || {})[d] || {}).taste ? `<div class="chips mt">${[...MEAL_AMT.filter(x => x[0] === (k.mealMark[d] || {}).amt), ...MEAL_TASTE.filter(x => x[0] === (k.mealMark[d] || {}).taste)].map(x => `<span class="chip">${x[1]} ${L(x[2], x[3])}</span>`).join('')}</div>` : `<div class="meta mt">${L('Belum ada tanda dari anak', 'No mark from child yet')}</div>`}` : ''}
     ${tasks.length ? `<div class="b8 small muted mt">📝 ${L('Tugas / ujian hari itu', 'Tasks / exams that day')}</div>${tasks.map(a => `<div class="item ${a.done ? 'done' : ''}"><span class="check ${a.done ? 'on' : ''}">${a.done ? '✓' : ''}</span><div class="grow"><div class="ttl">${esc(a.title || shortSubj(a.subject))}</div><div class="meta">${(TYPES[a.type] || TYPES.info).e} ${L((TYPES[a.type] || TYPES.info).id, (TYPES[a.type] || TYPES.info).en)}${a.score != null && a.score !== '' ? ' · ⭐ ' + a.score : ''}</div></div></div>`).join('')}` : ''}
     <div class="b8 small muted mt2">💌 ${L('Semangat untuk ', 'Cheer for ')}${esc(p.nick || p.name)}</div>
     ${ch.map(c => cheerRow(c, c.from === me, k.id)).join('')}
@@ -696,16 +803,17 @@ function vSnack() {
   let html = `<div class="daynav"><button onclick="A.sday(-1)">‹</button><div class="d">${d === ds() ? L('Hari ini', 'Today') : fmtDate(d)}<div class="small muted">${fmtDate(d, true)}</div></div><button onclick="A.sday(1)" ${d >= ds() ? 'style="opacity:.3" disabled' : ''}>›</button></div>`;
   const dayCh = (k.cheers || []).filter(c => c.date === d);
   if (dayCh.length) html += `<div class="card"><div class="hd"><h3>💌 ${L('Semangat dari orang tua', 'Cheers from your parents')}</h3></div>${dayCh.map(c => cheerRow(c, false)).join('')}</div>`;
+  html += vMenuCard(k, d, true);
   html += `<div class="card"><div class="hd"><h3>💭 ${L('Mood hari ini', "Today's mood")}</h3>${md.m ? `<span class="chip pink">${moodOf(md.m)[1]} ${L(moodOf(md.m)[2], moodOf(md.m)[3])}</span>` : ''}</div><div class="moods" style="margin-top:0">${MOODS.map(m => `<button class="mood ${md.m === m[0] ? 'on' : ''}" style="background:#FBF8F5" onclick="A.mood('${d}','${m[0]}')">${m[1]}<small>${L(m[2], m[3])}</small></button>`).join('')}</div>
   <input class="mt" id="mnote" value="${esc(md.note || '')}" placeholder="${L('Hal seru hari ini apa? ✨', 'What was fun today? ✨')}" onchange="A.moodNote('${d}',this.value)"></div>`;
-  html += `<div class="card"><div class="hd"><h3>🍡 ${L('Jajan', 'Snacks')}</h3><button class="link" onclick="A.snackForm()">＋ ${L('Tambah', 'Add')}</button></div><div class="grid2"><div class="stat bg-peach"><div class="v">${rp(spent)}</div><div class="l">${L('Total jajan', 'Total spent')}</div></div><div class="stat bg-mint"><div class="v">${k.pocket.daily ? rp(k.pocket.daily - spent) : '—'}</div><div class="l">${L('Sisa uang saku', 'Pocket money left')} ${k.pocket.daily ? '' : `· <a onclick="A.pocketForm()">${L('atur', 'set')}</a>`}</div></div></div>
+  html += vAllowCard(k);
+  html += `<div class="card"><div class="hd"><h3>🍡 ${L('Jajan', 'Snacks')}</h3><button class="link" onclick="A.snackForm()">＋ ${L('Tambah', 'Add')}</button></div><div class="grid2"><div class="stat bg-peach"><div class="v">${rp(spent)}</div><div class="l">${L('Total jajan', 'Total spent')}</div></div><div class="stat bg-lav"><div class="v">${rp(wk)}</div><div class="l">${L('Jajan 7 hari', 'Snacks 7 days')}</div></div></div>
   ${list.length ? list.map(s => { const c = SNACK_CATS.find(x => x[0] === s.cat) || SNACK_CATS[6]; return `<div class="item" onclick="A.snackForm('${s.id}')"><div class="emo bg-peach">${c[1]}</div><div class="grow"><div class="ttl">${esc(s.name)}</div><div class="meta">${s.time ? '🕒 ' + esc(s.time) + ' · ' : ''}${L(c[2], c[3])}${s.place ? ' · 📍 ' + esc(s.place) : ''}</div></div><div class="b8" style="color:var(--navy)">${rp(s.price)}</div></div>`; }).join('') : `<div class="empty"><span class="e">🍽️</span>${L('Belum ada jajan dicatat.', 'No snacks logged.')}</div>`}
-  ${k.pocket.daily && spent < k.pocket.daily && k.pocket.goals.length ? `<button class="btn mint block mt" onclick="A.saveRest('${d}',${k.pocket.daily - spent})">🐷 ${L('Tabung sisa ' + rp(k.pocket.daily - spent), 'Save the rest ' + rp(k.pocket.daily - spent))}</button>` : ''}</div>`;
+  </div>`;
   html += `<div class="card"><div class="hd"><h3>📊 ${L('7 hari terakhir', 'Last 7 days')}</h3><span class="chip peach">${rp(wk)}</span></div>${barChart(week, {fmt:kfmt})}
   ${favs.length ? `<div class="b8 small muted mt">${L('Paling sering (30 hari)', 'Most frequent (30 days)')}</div><div class="chips mt">${favs.map(f => `<span class="chip peach">${(SNACK_CATS.find(x => x[0] === f.cat) || SNACK_CATS[6])[1]} ${esc(f.n)} ×${f.c}</span>`).join('')}</div>` : ''}</div>`;
   html += `<div class="card"><div class="hd"><h3>🐷 ${L('Celengan impian', 'Dream piggy bank')}</h3><button class="link" onclick="A.goalForm()">＋ ${L('Target', 'Goal')}</button></div>
-  ${k.pocket.goals.length ? k.pocket.goals.map(g => { const sv = goalSaved(g); const pc = g.target ? Math.min(100, Math.round(sv / g.target * 100)) : 0; return `<div class="item" style="display:block" onclick="A.goalView('${g.id}')"><div class="row"><div class="emo bg-mint">${esc(g.emoji || '🎁')}</div><div class="grow"><div class="ttl">${esc(g.name)} ${pc >= 100 ? '🎉' : ''}</div><div class="meta">${rp(sv)} / ${rp(g.target)} · ${pc}%</div></div></div><div class="prog"><i style="width:${pc}%"></i></div></div>`; }).join('') : `<div class="empty"><span class="e">🐷</span>${L('Mau nabung buat apa? Buat target pertamamu!', 'What are you saving for? Create your first goal!')}</div>`}
-  <button class="btn ghost sm mt" onclick="A.pocketForm()">💵 ${L('Uang saku harian', 'Daily pocket money')}: ${k.pocket.daily ? rp(k.pocket.daily) : '—'}</button></div>`;
+  ${k.pocket.goals.length ? k.pocket.goals.map(g => { const sv = goalSaved(g); const pc = g.target ? Math.min(100, Math.round(sv / g.target * 100)) : 0; return `<div class="item" style="display:block" onclick="A.goalView('${g.id}')"><div class="row"><div class="emo bg-mint">${esc(g.emoji || '🎁')}</div><div class="grow"><div class="ttl">${esc(g.name)} ${pc >= 100 ? '🎉' : ''}</div><div class="meta">${rp(sv)} / ${rp(g.target)} · ${pc}%</div></div></div><div class="prog"><i style="width:${pc}%"></i></div></div>`; }).join('') : `<div class="empty"><span class="e">🐷</span>${L('Mau nabung buat apa? Buat target pertamamu!', 'What are you saving for? Create your first goal!')}</div>`}</div>`;
   return html;
 }
 const goalSaved = g => (g.deposits || []).reduce((a, d) => a + (+d.amt || 0), 0);
@@ -734,6 +842,8 @@ function weeklyText(kids) {
       if (sn.length) { const cnt = {}; sn.forEach(x => { const n = x.name.trim(); cnt[n] = (cnt[n] || 0) + 1; }); const top = Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]).join(', ');
         t += `🍡 ${L('Jajan', 'Snacks')}: ${rp(tot)} (${sn.length}× ${L('dalam', 'over')} ${days} ${L('hari', 'days')}, ${L('rata-rata', 'avg')} ${rp(tot / days)}/${L('hari', 'day')})\n   ${L('Paling sering', 'Most often')}: ${top}\n`; }
       else t += `🍡 ${L('Jajan: belum ada catatan', 'Snacks: nothing logged')}\n`;
+      { const wc = weekCalc(k, monOf(td)); if (wc.has) t += `💵 ${L('Uang saku minggu ini', 'Pocket money this week')}: ${L('masuk', 'given')} ${rp(wc.base)}${wc.carry ? ' (' + L('bawaan', 'carry') + ' ' + rp(wc.carry) + ')' : ''}, ${L('jajan', 'spent')} ${rp(wc.spent)}, ${L('sisa', 'left')} ${rp(wc.left)}\n`; }
+      { const mm = []; for (let i = 0; i < 7; i++) { const x = ((k.mealMark || {})[addDays(st, i)]); if (x) mm.push(x); } if (mm.length) { const c = (key, v) => mm.filter(x => x[key] === v).length; t += `🍱 ${L('Catering', 'Catering')} (${mm.length} ${L('hari ditandai', 'days marked')}): ${MEAL_AMT.map(x => x[1] + ' ' + L(x[2].toLowerCase(), x[3].toLowerCase()) + ' ' + c('amt', x[0])).join(' · ')}${mm.some(x => x.taste) ? ' · ' + MEAL_TASTE.map(x => x[1] + ' ' + c('taste', x[0])).join(' ') : ''}\n`; } }
     }
     if (o.mood) {
       const cnt = {}; for (let i = 0; i < 7; i++) { const m = (k.moods || {})[addDays(st, i)]; if (m) cnt[m.m] = (cnt[m.m] || 0) + 1; }
@@ -938,12 +1048,12 @@ const A = {
   /* schedule */
   schedEdit(d) {
     const k = kid(); const rows = k.schedule[d] || [];
-    openSheet(`<div class="hint" style="margin-top:0">${L('Satu baris = satu pelajaran. Kolom bawa boleh kosong.', 'One row = one subject. “Bring” can be empty.')}</div><div id="sr" class="mt">${rows.map(schedRow).join('')}</div><datalist id="dlS">${allSubjects(k).map(s => `<option value="${esc(s)}">`).join('')}</datalist>
+    openSheet(`<label class="lb">👔 ${L('Seragam hari ini', 'Uniform')}</label><input id="su" value="${esc((k.uniform || {})[d] || '')}" placeholder="${L('mis. Batik', 'e.g. Batik')}"><label class="lb">ℹ️ ${L('Catatan hari ini', 'Day note')}</label><input id="sn" value="${esc((k.dnote || {})[d] || '')}" placeholder="${L('mis. Jumat pulang 13.45', 'e.g. Fridays finish 13.45')}"><div class="hint">${L('Satu baris = satu pelajaran. Kolom bawa boleh kosong.', 'One row = one subject. “Bring” can be empty.')}</div><div id="sr" class="mt">${rows.map(schedRow).join('')}</div><datalist id="dlS">${allSubjects(k).map(s => `<option value="${esc(s)}">`).join('')}</datalist>
     <button class="btn ghost sm mt" onclick="A.schedAdd()">＋ ${L('Pelajaran', 'Subject')}</button><button class="btn block mt2" onclick="A.schedSave(${d})">💾 ${L('Simpan', 'Save')}</button>`, '⏰ ' + dayName(d));
     if (!rows.length) A.schedAdd();
   },
   schedAdd() { $('sr').insertAdjacentHTML('beforeend', schedRow({})); },
-  schedSave(d) { const rows = [...document.querySelectorAll('#sr .card')].map(c => ({subject:c.querySelector('.ss').value.trim(), time:c.querySelector('.st').value.trim(), bring:c.querySelector('.sb').value.trim()})).filter(r => r.subject); if (isParent()) { closeSheet(); return parentSend('schedule', {id:uid(), day:d, rows}); } kid().schedule[d] = rows; save(); closeSheet(); render(); },
+  schedSave(d) { const rows = [...document.querySelectorAll('#sr .card')].map(c => ({subject:c.querySelector('.ss').value.trim(), time:c.querySelector('.st').value.trim(), bring:c.querySelector('.sb').value.trim()})).filter(r => r.subject); const uniform = $('su').value.trim(), note = $('sn').value.trim(); if (isParent()) { closeSheet(); return parentSend('schedule', {id:uid(), day:d, rows, uniform, note}); } const kk = kid(); kk.schedule[d] = rows; kk.uniform = kk.uniform || {}; kk.dnote = kk.dnote || {}; kk.uniform[d] = uniform; kk.dnote[d] = note; save(); closeSheet(); render(); },
   /* reports */
   async scan() {
     const f = await pickFile(); if (!f) return;
@@ -1080,6 +1190,111 @@ const A = {
     openSheet(goals.map(g => `<div class="item" onclick="A.saveRestTo('${g.id}','${d}',${amt})"><div class="emo bg-mint">${esc(g.emoji)}</div><div class="grow ttl">${esc(g.name)}</div><span>›</span></div>`).join(''), '🐷 ' + L('Tabung ke…', 'Save to…'));
   },
   saveRestTo(id, d, amt) { kid().pocket.goals.find(x => x.id === id).deposits.push({date:d, amt}); save(); closeSheet(); render(); toast('🐷 ' + L('Ditabung!', 'Saved!')); },
+
+  /* ===== v1.4 uang saku mingguan ===== */
+  allowForm(w) {
+    const kids = kidsList(); if (!kids.length) return; const td = ds(), dow = pd(td).getDay(), tw = monOf(td), nw = addDays(tw, 7);
+    w = w || U.alW || ((dow === 0 || dow === 6) ? nw : (kids.every(k => allowOf(k, tw).length) ? nw : tw)); U.alW = w;
+    openSheet(`<div class="chips">${[[tw, L('Minggu ini', 'This week')], [nw, L('Minggu depan', 'Next week')]].map(x => `<button class="${w === x[0] ? 'on' : ''}" onclick="A.allowForm('${x[0]}')">${x[1]}</button>`).join('')}</div><div class="hint">📅 ${wkRange(w)} · ${L('Tiap anak punya angka sendiri. Kosongkan jika tidak diubah.', 'Each child has their own amount. Leave blank to keep as is.')}</div>
+    ${kids.map(k => { const e = allowOf(k, w)[0], pv = allowOf(k, addDays(w, -7))[0]; return `<label class="lb">${esc(k.profile.nick || k.profile.name)}</label><input id="al_${k.id}" inputmode="numeric" value="${e ? e.amt : ''}" placeholder="${pv ? L('minggu lalu ', 'last week ') + pv.amt : 'mis. 75000'}">`; }).join('')}
+    <button class="btn block mt2" onclick="A.allowSave('${w}')">💾 ${L('Simpan', 'Save')}</button>
+    <button class="btn ghost block mt" onclick="A.allowIcs()">🔔 ${L('Pengingat tiap Minggu malam (.ics)', 'Every-Sunday-night reminder (.ics)')}</button>`, '💵 ' + L('Uang saku mingguan', 'Weekly pocket money'));
+  },
+  async allowSave(w) {
+    const kids = kidsList(); const vals = {}; kids.forEach(k => { const el = $('al_' + k.id); vals[k.id] = el ? String(el.value).replace(/[^\d]/g, '') : ''; }); closeSheet();
+    for (const k of kids) {
+      const raw = vals[k.id]; if (!raw) continue; const amt = parseInt(raw, 10); const e = allowOf(k, w)[0];
+      if (isParent()) await parentSend('allow', {id:e ? e.id : uid(), week:w, amt}, e ? 'edit' : null, k);
+      else { k.allow = k.allow || []; if (e) e.amt = amt; else k.allow.push({id:uid(), week:w, amt}); save(); }
+    }
+    render();
+  },
+  allowIcs() {
+    const td = ds(), dow = pd(td).getDay(), sun = addDays(td, (7 - dow) % 7).replace(/-/g, '');
+    const ics = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//CreanovativeCo//BrightKids//ID\r\nBEGIN:VEVENT\r\nUID:allow-weekly@brightkids\r\nDTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z\r\nDTSTART:${sun}T190000\r\nDTEND:${sun}T191500\r\nRRULE:FREQ=WEEKLY;BYDAY=SU\r\nSUMMARY:💵 Isi uang saku anak (BrightKids)\r\nDESCRIPTION:Buka BrightKids → isi uang saku minggu depan untuk tiap anak\r\nBEGIN:VALARM\r\nTRIGGER:PT0S\r\nACTION:DISPLAY\r\nDESCRIPTION:Isi uang saku anak\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR`;
+    downloadFile(ics, 'brightkids-uang-saku-mingguan.ics', 'text/calendar');
+  },
+  allowHist(id) {
+    const k = kidsList().find(x => x.id === id) || kid(); const al = k.allow || [];
+    if (!al.length) return openSheet(`<div class="empty"><span class="e">📜</span>${L('Belum ada riwayat uang saku.', 'No pocket-money history yet.')}</div>`, '📜 ' + L('Riwayat uang saku', 'Pocket-money history'));
+    const first = al.map(a => a.week).sort()[0], cur = monOf(ds()); const rows = []; for (let w = first, n = 0; w <= cur && n < 520; w = addDays(w, 7), n++) rows.push(weekCalc(k, w));
+    openSheet(rows.reverse().slice(0, 26).map(c => `<div class="card" style="margin:0 0 8px;padding:12px"><div class="b8">${wkRange(c.w)}${c.w === cur ? ' <span class="chip">' + L('minggu ini', 'this week') + '</span>' : ''}</div>
+      <div class="meta mt">${L('Masuk', 'Given')} ${rp(c.base)}${c.carry ? ' · ' + L('bawaan', 'carry') + ' <span style="' + negCol(c.carry) + '">' + rp(c.carry) + '</span>' : ''} · ${L('Jajan', 'Spent')} ${rp(c.spent)}</div>
+      <div class="meta">${L('Sisa', 'Left')} <b style="${negCol(c.left)}">${rp(c.left)}</b>${c.saved ? ' · 🐷 ' + L('ditabung', 'saved') + ' ' + rp(c.saved) : ''}${c.w < cur && c.left > 0 ? ' · ' + (c.saved >= c.left ? '' : L('dibawa', 'carried') + ' ' + rp(c.out)) : ''}</div></div>`).join(''), '📜 ' + L('Riwayat uang saku', 'Pocket-money history') + ' · ' + esc(k.profile.nick || k.profile.name));
+  },
+  restForm(w) {
+    const k = kid(), c = weekCalc(k, w), goals = k.pocket.goals; if (c.left <= 0) return;
+    openSheet(`<div class="hint" style="margin-top:0">${L('Sisa uang saku minggu ' + wkRange(w), 'Leftover for ' + wkRange(w))}: <b>${rp(c.left)}</b></div>
+    <label class="lb">${L('Mau ditabung berapa? (sisanya dibawa ke minggu ini)', 'How much to save? (the rest carries over)')}</label><input id="rsA" inputmode="numeric" value="${Math.round(c.left)}">
+    ${goals.length > 1 ? `<label class="lb">${L('Ke celengan', 'Into goal')}</label><div class="chips" id="rsG">${goals.map((g, i) => `<button class="${i === 0 ? 'on' : ''}" data-g="${g.id}" onclick="document.querySelectorAll('#rsG button').forEach(b=>b.classList.toggle('on',b===this))">${esc(g.emoji)} ${esc(g.name)}</button>`).join('')}</div>` : ''}
+    <button class="btn mint block mt2" onclick="A.restSave('${w}')">🐷 ${L('Tabung', 'Save')}</button><button class="btn ghost block mt" onclick="A.restCarry('${w}')">➡️ ${L('Bawa semua ke minggu ini', 'Carry it all over')}</button>`, '🐷 ' + L('Sisa minggu lalu', 'Last week’s leftover'));
+  },
+  restSave(w) {
+    const k = kid(), c = weekCalc(k, w); let amt = parseInt(String($('rsA').value).replace(/[^\d]/g, ''), 10) || 0; amt = Math.min(amt, Math.floor(c.left));
+    const gb = document.querySelector('#rsG button.on'); const g = gb ? k.pocket.goals.find(x => x.id === gb.dataset.g) : k.pocket.goals[0]; k.weekSaved = k.weekSaved || {};
+    if (amt > 0 && g) g.deposits.push({date:ds(), amt, wk:w}); k.weekSaved[w] = amt > 0 && g ? amt : 0; save(); closeSheet(); render(); toast(amt > 0 ? '🐷 ' + L('Ditabung!', 'Saved!') : '➡️ ' + L('Dibawa ke minggu ini', 'Carried over'));
+  },
+  restCarry(w) { const k = kid(); k.weekSaved = k.weekSaved || {}; k.weekSaved[w] = 0; save(); closeSheet(); render(); toast('➡️ ' + L('Dibawa ke minggu ini', 'Carried over')); },
+
+  /* ===== v1.4 impor jadwal ===== */
+  impForm() {
+    openSheet(`<div class="hint" style="margin-top:0">${L('Tempel teks jadwal, atau pilih file .txt / .json. Format: judul hari (Senin…), lalu satu baris per pelajaran: <b>07.45-08.45 | Mathematics | bawa: buku</b>. Baris <b>Seragam:</b> dan <b>Catatan:</b> boleh ada. Dari PDF: salin teksnya lalu tempel di sini. Kamu bisa memeriksanya dulu sebelum disimpan.', 'Paste the timetable text, or pick a .txt / .json file. Format: a day heading (Monday…), then one line per subject: <b>07.45-08.45 | Mathematics | bring: book</b>. Optional <b>Uniform:</b> and <b>Note:</b> lines. From a PDF: copy the text and paste it here. You can review it before saving.')}</div>
+    <textarea id="impT" style="min-height:200px;margin-top:8px;font-size:13px" placeholder="# Senin&#10;Seragam: Merah-Putih Rompi&#10;07.45-08.45 | Mathematics&#10;08.45-09.45 | PJOK | bawa: kaos olahraga"></textarea>
+    <input type="file" id="impF" accept=".txt,.json,.csv,text/plain,application/json" class="mt" onchange="A.impFile(this)">
+    <button class="btn block mt2" onclick="A.impCheck()">🔍 ${L('Periksa dulu', 'Review first')}</button>`, '📥 ' + L('Impor jadwal', 'Import timetable'));
+  },
+  impFile(el) { const f = el.files && el.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { $('impT').value = String(r.result || ''); }; r.readAsText(f); },
+  impCheck() {
+    const txt = $('impT').value; const p = parseSchedule(txt); const days = Object.keys(p).map(Number).sort(); U.imp = p;
+    if (!days.length) return toast(L('Tidak ada hari yang terbaca. Pakai judul hari (Senin…) dulu.', 'No days found. Start each day with a heading (Monday…).'));
+    const k = kid(); const total = days.reduce((a, d) => a + p[d].rows.length, 0);
+    openSheet(`<div class="hint" style="margin-top:0">✅ ${days.length} ${L('hari', 'days')} · ${total} ${L('pelajaran', 'subjects')} → <b>${esc(k.profile.nick || k.profile.name)}</b>. ${L('Hari yang tidak ada di impor tidak diubah. Hari yang ada akan diganti.', 'Days not in the import stay as they are. Days in the import are replaced.')}</div>
+    ${days.map(d => { const x = p[d]; return `<div class="card" style="margin:0 0 8px;padding:12px"><div class="b8">${dayName(d)}${(k.schedule[d] || []).length ? ' <span class="chip gray">' + L('menggantikan ', 'replaces ') + k.schedule[d].length + '</span>' : ''}</div>${x.uniform ? `<div class="meta">👔 ${esc(x.uniform)}</div>` : ''}${x.note ? `<div class="meta">ℹ️ ${esc(x.note)}</div>` : ''}${x.rows.map(r => `<div class="meta">${subjEmoji(r.subject)} ${r.time ? '🕒 ' + esc(r.time) + ' · ' : ''}<b>${esc(r.subject)}</b>${r.bring ? ' · 🎒 ' + esc(r.bring) : ''}</div>`).join('') || `<div class="meta">${L('(tanpa pelajaran)', '(no subjects)')}</div>`}</div>`; }).join('')}
+    <button class="btn block mt2" onclick="A.impApply()">💾 ${L('Terapkan ke jadwal', 'Apply to timetable')}</button><button class="btn ghost block mt" onclick="A.impForm()">‹ ${L('Kembali', 'Back')}</button>`, '🔍 ' + L('Periksa jadwal', 'Review timetable'));
+  },
+  async impApply() {
+    const p = U.imp || {}; const k = kid(); closeSheet();
+    for (const d of Object.keys(p).map(Number)) {
+      const x = p[d];
+      if (isParent()) await parentSend('schedule', {id:uid(), day:d, rows:x.rows, uniform:x.uniform || '', note:x.note || ''}, null, k);
+      else { k.schedule[d] = x.rows; k.uniform = k.uniform || {}; k.dnote = k.dnote || {}; k.uniform[d] = x.uniform || ''; k.dnote[d] = x.note || ''; }
+    }
+    if (!isParent()) save(); U.imp = null; render(); toast('📥 ' + L('Jadwal diimpor', 'Timetable imported'));
+  },
+
+  /* ===== v1.4 menu catering ===== */
+  mealMark(d, key, val) { const k = kid(); k.mealMark = k.mealMark || {}; const m = k.mealMark[d] = k.mealMark[d] || {}; if (m[key] === val) delete m[key]; else m[key] = val; if (!m.amt && !m.taste) delete k.mealMark[d]; save(); render(); },
+  menuForm(w) {
+    const kids = kidsList(); if (!kids.length) return; const td = ds(), dow = pd(td).getDay(), tw = monOf(td), nw = addDays(tw, 7);
+    w = w || U.mnW || ((dow === 0 || dow >= 5) ? nw : tw); U.mnW = w; const base = menuOfWeek(kids.find(k => k.id === S.activeKid) || kids[0], w) || menuOfWeek(kids.find(k => menuOfWeek(k, w)) || kids[0], w);
+    openSheet(`<div class="chips">${[[tw, L('Minggu ini', 'This week')], [nw, L('Minggu depan', 'Next week')]].map(x => `<button class="${w === x[0] ? 'on' : ''}" onclick="A.menuForm('${x[0]}')">${x[1]}</button>`).join('')}</div><div class="hint">📅 ${wkRange(w)} · ${L('Satu menu per baris.', 'One item per line.')}</div>
+    <label class="lb">📋 ${L('Tempel semua menu (Senin … Jumat) lalu isi kotak otomatis', 'Paste the whole menu (Mon … Fri) to fill the boxes')}</label><textarea id="mnP" style="min-height:70px;font-size:13px" placeholder="Senin: Rice, Chicken Egg Roll, Japchae&#10;Selasa: …"></textarea><button class="btn ghost sm mt" onclick="A.menuFill()">✨ ${L('Isi kotak', 'Fill boxes')}</button>
+    ${[1,2,3,4,5].map(d => `<label class="lb">${dayName(d)}</label><textarea id="mn_${d}" style="min-height:64px">${esc(((base && base.days && base.days[d]) || []).join('\n'))}</textarea>`).join('')}
+    ${kids.length > 1 ? `<label class="lb">${L('Kirim ke', 'Send to')}</label><div class="chips" id="mnK">${kids.map(k => `<button class="on" data-k="${k.id}" onclick="this.classList.toggle('on')">${esc(k.profile.nick || k.profile.name)}</button>`).join('')}</div>` : ''}
+    <button class="btn block mt2" onclick="A.menuSave('${w}')">💾 ${L('Simpan menu', 'Save menu')}</button>`, '🍱 ' + L('Menu catering', 'Catering menu'));
+  },
+  menuFill() { const p = parseMenu($('mnP').value); let n = 0; [1,2,3,4,5].forEach(d => { if (p[d] && p[d].length) { $('mn_' + d).value = p[d].join('\n'); n++; } }); toast(n ? '✨ ' + n + L(' hari terisi — periksa dulu ya', ' days filled — please review') : L('Tidak terbaca — pakai judul hari (Senin: …)', 'Nothing read — use day headings (Monday: …)')); },
+  async menuSave(w) {
+    const days = {}; [1,2,3,4,5].forEach(d => { days[d] = $('mn_' + d).value.split(/\r?\n/).map(x => x.trim()).filter(Boolean); });
+    if (!Object.values(days).some(a => a.length)) return toast(L('Menu masih kosong', 'The menu is empty'));
+    const kids = kidsList(); const sel = document.querySelectorAll('#mnK button'); const ids = sel.length ? [...sel].filter(b => b.classList.contains('on')).map(b => b.dataset.k) : kids.map(k => k.id); closeSheet();
+    for (const k of kids.filter(x => ids.includes(x.id))) {
+      const e = menuOfWeek(k, w);
+      if (isParent()) await parentSend('menu', {id:e ? e.id : uid(), week:w, days}, e ? 'edit' : null, k);
+      else { k.menus = k.menus || []; if (e) e.days = days; else k.menus.push({id:uid(), week:w, days}); save(); }
+    }
+    render();
+  },
+  menuHist(id) {
+    const k = kidsList().find(x => x.id === id) || kid(); const ms = [...(k.menus || [])].sort((a, b) => b.week.localeCompare(a.week));
+    openSheet(ms.length ? ms.map(m => `<div class="item" onclick="A.menuView('${k.id}','${m.id}')"><div class="emo bg-peach">🍱</div><div class="grow"><div class="ttl">${wkRange(m.week)}</div><div class="meta">${[1,2,3,4,5].filter(d => (m.days[d] || []).length).length} ${L('hari', 'days')}</div></div><span>›</span></div>`).join('') : `<div class="empty"><span class="e">🍱</span>${L('Belum ada menu.', 'No menus yet.')}</div>`, '📜 ' + L('Riwayat menu catering', 'Catering menu history'));
+  },
+  menuView(kid_, id) {
+    const k = kidsList().find(x => x.id === kid_) || kid(); const m = (k.menus || []).find(x => x.id === id); if (!m) return;
+    openSheet(`<div class="hint" style="margin-top:0">📅 ${wkRange(m.week)}</div>${[1,2,3,4,5].map(d => { const date = addDays(m.week, d - 1), mk = (k.mealMark || {})[date] || {}; if (!(m.days[d] || []).length) return ''; return `<div class="card" style="margin:0 0 8px;padding:12px"><div class="b8">${dayName(d)} <span class="small muted">${fmtDate(date)}</span></div><div class="chips mt">${m.days[d].map(i => `<span class="chip peach" style="white-space:normal">${esc(i)}</span>`).join('')}</div>${mk.amt || mk.taste ? `<div class="chips mt">${[...MEAL_AMT.filter(x => x[0] === mk.amt), ...MEAL_TASTE.filter(x => x[0] === mk.taste)].map(x => `<span class="chip">${x[1]} ${L(x[2], x[3])}</span>`).join('')}</div>` : ''}</div>`; }).join('')}
+    ${canAllow() ? `<div class="btns mt"><button class="btn soft sm" onclick="U.mnW='${m.week}';A.menuForm('${m.week}')">✏️ ${L('Ubah', 'Edit')}</button><button class="btn danger sm" onclick="A.menuDel('${k.id}','${m.id}')">🗑️ ${L('Hapus', 'Delete')}</button></div>` : ''}`, '🍱 ' + L('Menu catering', 'Catering menu'));
+  },
+  async menuDel(kid_, id) { const k = kidsList().find(x => x.id === kid_) || kid(); closeSheet(); if (isParent()) await parentSend('menu', {id}, 'del', k); else { k.menus = (k.menus || []).filter(x => x.id !== id); save(); } render(); },
   /* growth */
   growForm(id) {
     const g = id ? kid().growth.find(x => x.id === id) : {date:ds()};
@@ -1294,9 +1509,9 @@ async function api(body, url, key) {
   return j;
 }
 function normKid(k) { const b = newKid((k.profile && k.profile.name) || ''); return {...b, ...k, profile:{...b.profile, ...(k.profile || {})}, pocket:{...b.pocket, ...(k.pocket || {})}, schedule:{...b.schedule, ...(k.schedule || {})}}; }
-const KIND_ARR = {agenda:'agenda', growth:'growth', report:'reports', achievement:'achievements', class:'classes', health:'health', cheer:'cheers'};
+const KIND_ARR = {agenda:'agenda', growth:'growth', report:'reports', achievement:'achievements', class:'classes', health:'health', cheer:'cheers', allow:'allow', menu:'menus'};
 function mergeOne(k, kind, item) {
-  if (kind === 'schedule') { k.schedule[item.day] = item.rows || []; return true; }
+  if (kind === 'schedule') { k.schedule[item.day] = item.rows || []; k.uniform = k.uniform || {}; k.dnote = k.dnote || {}; if ('uniform' in item) k.uniform[item.day] = item.uniform || ''; if ('note' in item) k.dnote[item.day] = item.note || ''; return true; }
   const arr = KIND_ARR[kind]; if (!arr) return false;
   k[arr] = k[arr] || [];
   if (k[arr].some(x => x.id === item.id)) return false;
@@ -1354,8 +1569,8 @@ async function parentRefresh(quiet) {
   } catch (e) { S.family.err = String(e.message || e); persist(); render(); if (!quiet) toast(L('Gagal memuat — cek internet', 'Could not load — check internet')); }
   refreshing = false;
 }
-async function parentSend(kind, item, op) {
-  const k = kid(); const from = S.family.name || L('Orang tua', 'Parent');
+async function parentSend(kind, item, op, kk) {
+  const k = kk || kid(); const from = S.family.name || L('Orang tua', 'Parent');
   const mid = op ? uid() : item.id;
   applyMsg(k, {kind, item, from, op}, true); persist(); render();
   try { await api({op:'send', kidId:k.id, from, msg:{id:mid, kind, item, op:op || 'add'}}); toast('📨 ' + (op === 'del' ? L('Penghapusan terkirim ke HP ', 'Deletion sent to ') : op === 'edit' ? L('Perubahan terkirim ke HP ', 'Change sent to ') : L('Terkirim ke HP ', 'Sent to ')) + (k.profile.nick || k.profile.name)); }
@@ -1373,7 +1588,8 @@ function vParentEmpty() {
 }
 function vFamily() {
   const td = ds(), f = fam(), kids = kidsList();
-  let html = `<div class="hero"><span class="spark">👨‍👩‍👧</span><h1>${L('Halo', 'Hi')}, ${esc(f.name)}! 👋</h1><p>${fmtDate(td, true)}</p><div class="small b8 mt">🔄 ${f.cache && f.cache.at ? L('Dimuat ', 'Loaded ') + ago(f.cache.at) : '-'} · <a onclick="parentRefresh()">${L('Muat ulang', 'Refresh')}</a></div><div class="btns mt"><button class="btn soft sm" onclick="A.weekly()">📤 ${L('Ringkasan mingguan', 'Weekly summary')}</button></div></div>`;
+  let html = `<div class="hero"><span class="spark">👨‍👩‍👧</span><h1>${L('Halo', 'Hi')}, ${esc(f.name)}! 👋</h1><p>${fmtDate(td, true)}</p><div class="small b8 mt">🔄 ${f.cache && f.cache.at ? L('Dimuat ', 'Loaded ') + ago(f.cache.at) : '-'} · <a onclick="parentRefresh()">${L('Muat ulang', 'Refresh')}</a></div><div class="btns mt"><button class="btn soft sm" onclick="A.weekly()">📤 ${L('Ringkasan mingguan', 'Weekly summary')}</button><button class="btn soft sm" onclick="A.allowForm()">💵 ${L('Uang saku', 'Pocket money')}</button><button class="btn soft sm" onclick="A.menuForm()">🍱 ${L('Menu', 'Menu')}</button></div></div>`;
+  html += parentTodo();
   html += kids.map(k => {
     const p = k.profile, md = (k.moods || {})[td], mm = md && moodOf(md.m);
     const soon = k.agenda.filter(a => !a.done && a.date && a.date >= td && diffDays(td, a.date) <= 7).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
@@ -1385,6 +1601,8 @@ function vFamily() {
     <div class="grid3"><div class="stat bg-pink" style="padding:10px"><div class="v" style="font-size:24px">${mm ? mm[1] : '—'}</div><div class="l">${mm ? L(mm[2], mm[3]) : L('Mood belum diisi', 'No mood yet')}</div></div><div class="stat bg-peach" style="padding:10px"><div class="v" style="font-size:17px">${rp(spent)}</div><div class="l">${L('Jajan hari ini', 'Snacks today')}</div></div><div class="stat bg-lav" style="padding:10px"><div class="v" style="font-size:20px">${rep ? repAvg(rep) : '—'}</div><div class="l">${L('Rapor terakhir', 'Last report')}</div></div></div>
     ${md && md.note ? `<div class="hint">💭 “${esc(md.note)}”</div>` : ''}
     ${lh || lw ? `<div class="meta mt">📏 ${lh ? lh.h + ' cm' : '-'} · ⚖️ ${lw ? lw.w + ' kg' : '-'}</div>` : ''}
+    ${(() => { const c = weekCalc(k, monOf(td)); return c.has ? `<div class="meta mt">💵 ${L('Sisa uang saku minggu ini', 'Pocket money left this week')}: <b style="${negCol(c.left)}">${rp(c.left)}</b> / ${rp(c.base + c.carry)}</div>` : ''; })()}
+    ${todayLine(k)}
     ${healthBanners(k, false).replace(/class="banner/g, 'style="margin:10px 0 0" class="banner')}
     ${over ? `<div class="banner bg-coral" style="margin:10px 0 0">⏰ ${over} ${L('tugas lewat tenggat', 'overdue task(s)')}</div>` : ''}
     <div class="mt">${soon.length ? soon.slice(0, 4).map(agendaItem).join('') : `<div class="meta">🌤️ ${L('Tidak ada tugas/ujian 7 hari ke depan', 'No tasks/exams in the next 7 days')}</div>`}</div>
@@ -1453,7 +1671,7 @@ A.leaveFamily = function () {
   openSheet(`<p class="b8">${L('Yakin memutuskan HP ini dari keluarga?', 'Disconnect this phone from the family?')}</p><button class="btn danger block" onclick="S.family=null;U.tab='home';persist();closeSheet();render();toast('🔌 ${L('Terputus', 'Disconnected')}')">${L('Ya, putuskan', 'Yes, disconnect')}</button><button class="btn ghost block mt" onclick="A.family()">${L('Batal', 'Cancel')}</button>`, '🔌');
 };
 /* tindakan yang tidak untuk orang tua (dilakukan anak di HP-nya) */
-['toggleDone','mood','moodNote','check','snackForm','snackSave','snackDel','pocketForm','pocketSave','goalForm','goalSave','goalDel','deposit','saveRest','saveRestTo','profileForm','profileSave','delKid','reportDel','achDel','classDel','addCustom','delCustom','scoreAsk','scoreSave','saveKid','restore','depForm','depSave','depDel'].forEach(n => {
+['toggleDone','mood','moodNote','check','snackForm','snackSave','snackDel','pocketForm','pocketSave','goalForm','goalSave','goalDel','deposit','saveRest','saveRestTo','profileForm','profileSave','delKid','reportDel','achDel','classDel','addCustom','delCustom','scoreAsk','scoreSave','saveKid','restore','depForm','depSave','depDel','mealMark','restForm','restSave','restCarry'].forEach(n => {
   const f = A[n]; if (!f) return; A[n] = function (...a) { if (isParent()) return toast(parentRO()); return f.apply(this, a); };
 });
 
