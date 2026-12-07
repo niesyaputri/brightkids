@@ -54,6 +54,7 @@ label.lb{display:block;font-weight:800;font-size:13px;color:var(--muted);margin:
 .item:last-child{border-bottom:0}
 .emo{width:44px;height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:23px;flex-shrink:0}
 .ttl{font-weight:800;color:var(--navy);line-height:1.25;word-break:break-word}
+.ttl2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .meta{font-size:12.5px;color:var(--muted);font-weight:700;margin-top:2px}
 .chip{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:800;background:var(--lav2);color:#6650C8;white-space:nowrap}
 .chip.mint{background:var(--mint2);color:#2F8A63}.chip.peach{background:var(--peach2);color:#C0673A}.chip.sky{background:var(--sky2);color:#2E79B0}.chip.pink{background:var(--pink2);color:#B84D7C}.chip.coral{background:var(--coral2);color:#B65454}.chip.gray{background:#F3F1EE;color:var(--muted)}
@@ -147,7 +148,7 @@ a{color:#6650C8;font-weight:800}
    Created by CreanovativeCo
    Data tersimpan di HP (localStorage + IndexedDB untuk foto)
    ========================================================= */
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.4.2';
 /* KODE UNDANGAN — disimpan sebagai "sidik jari" (hash), bukan tulisan asli.
    Untuk mengganti: buka file "buat-kode-undangan.html" di HP/laptop, ketik kode baru,
    lalu salin baris yang dihasilkan dan ganti baris INVITE_HASHES di bawah ini. */
@@ -365,9 +366,28 @@ function detectType(t) {
   if (/\b(acara|event|lomba|competition|field ?trip|outing|kunjungan|pentas|market day|perayaan|celebration|parade|manasik|outbound|camp|kemah)\b/.test(s)) return 'event';
   return 'info';
 }
+/* bersihkan format WhatsApp & hiasan dari pesan guru */
+const EMOJI_RE = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}\u{20E3}]/gu;
+const ACR_KEEP = new Set(['PAI','PKN','PPKN','IPAS','IPA','IPS','PTS','PAS','STS','SAS','UTS','UAS','ASTS','ASAS','PJOK','TIK','GCR','LKS','PR','TK','SD','SMP','SMA','MTK','SBDP']);
+const SMALL_WORDS = new Set(['di','ke','dan','atau','untuk','pada','yang','dari','dengan','the','of','and','to','in','for','a']);
+function stripWa(s) {
+  return String(s || '').replace(/```([^`]*)```/g, '$1').replace(/\*([^*\n]+)\*/g, '$1').replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,!?:;]|$)/g, '$1$2').replace(/~([^~\n]+)~/g, '$1').replace(/\*+/g, '');
+}
+function cleanTitle(s) {
+  s = stripWa(s).replace(EMOJI_RE, ' ').replace(/[\[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+  s = s.replace(/^(informasi pembelajaran|info pembelajaran|informasi|pengumuman)\s*[:\-–]?\s+(?=\S)/i, '').replace(/^[\s:\-–]+|[\s:\-–]+$/g, '');
+  const letters = s.replace(/[^A-Za-z]/g, '');
+  if (letters.length > 6 && letters === letters.toUpperCase()) {
+    let i = 0;
+    s = s.replace(/[A-Za-z]+/g, w => { const idx = i++, u = w.toUpperCase(); if (ACR_KEEP.has(u)) return u; const l = w.toLowerCase(); if (idx > 0 && SMALL_WORDS.has(l)) return l; return l.charAt(0).toUpperCase() + l.slice(1); });
+  }
+  return s;
+}
+const showTitle = a => { const t = a.title || ''; return /[*\[\]]/.test(t) ? cleanTitle(t) : t; };
 function detectBring(t) {
+  t = stripWa(t);
   const out = []; let m; const re = /\b(?:bawa|bring|membawa|siapkan|please prepare|prepare|wear|memakai)\b\s*:?\s*([^.\n!?]+)/gi;
-  while ((m = re.exec(t))) m[1].split(/,|;|\bdan\b|\band\b|&|\+/i).map(x => x.trim().replace(/^(a|an|the|your|sebuah)\s+/i, '')).filter(x => x.length >= 2 && x.length <= 40).forEach(x => out.push(x));
+  while ((m = re.exec(t))) m[1].split(/,|;|\bdan\b|\band\b|&|\+/i).map(x => x.replace(EMOJI_RE, '').replace(/^[\s:,.\-–*]+|[\s:,.\-–*]+$/g, '').replace(/^(a|an|the|your|sebuah)\s+/i, '').trim()).filter(x => x.length >= 2 && x.length <= 40 && !/^(pada|dan|atau|serta|dengan|yang|di|ke)$/i.test(x)).forEach(x => out.push(x));
   return [...new Set(out)].slice(0, 8);
 }
 function detectSubject(t, k) {
@@ -380,22 +400,23 @@ function detectSubject(t, k) {
   return m[2] || '';
 }
 function guessTitle(t) {
+  t = stripWa(t);
   let m = t.match(/submit (?:the |your )?([A-Z][^.\n!?]{2,60})/);
   if (m) return m[1].trim();
   m = t.match(/(?:tugas|project|proyek|projek|assignment)\s*:\s*([^.\n!?]{3,60})/i);
   if (m) return m[1].trim();
   const skip = /^(assalamu|wa'?alaikum|selamat (pagi|siang|sore|malam)|good (morning|afternoon|evening)|thank|terima kasih|fighting|semangat|hi\b|hello|halo|dear)/i;
   const lines = t.split(/\n+/).map(x => x.trim()).filter(Boolean);
-  let line = lines.find(x => !skip.test(x) && x.replace(/[^a-z]/gi, '').length > 8) || lines[0] || '';
+  let line = lines.find(x => !skip.test(x) && x.replace(EMOJI_RE, '').replace(/[^a-z]/gi, '').length > 8) || lines[0] || '';
   line = line.replace(/^(teman-teman|dear|hi|hello|halo|ananda|anak-anak|students?)[^,]{0,40},\s*/i, '')
              .replace(/^(i'?d like to inform you that|we'?d like to inform you that|i would like to inform you that|please note that|kami informasikan bahwa|diinformasikan bahwa|mohon diperhatikan,?|here'?s|here is)\s*/i, '');
-  line = line.split(/(?<=[.!?])\s/)[0].replace(/[.!?]+$/, '');
-  if (line.length > 70) line = line.slice(0, 70).replace(/\s+\S*$/, '') + '…';
+  line = cleanTitle(line.split(/(?<=[.!?])\s/)[0].replace(/[.!?]+$/, ''));
+  if (line.length > 70) line = line.slice(0, 70).replace(/\s+\S*$/, '').replace(/[\s,;:\-–]+(dan|atau|untuk|di|ke|yang|dari|and|or|for|to|of|in)?$/i, '') + '…';
   return line.charAt(0).toUpperCase() + line.slice(1);
 }
 function parseMessage(t, k) {
   const link = (t.match(/https?:\/\/\S+/) || [''])[0];
-  return {type:detectType(t), subject:detectSubject(t, k), title:guessTitle(t), date:parseDateText(t), time:parseTimeText(t), bring:detectBring(t), notes:t.trim(), link};
+  return {type:detectType(t), subject:detectSubject(t, k), title:guessTitle(t), date:parseDateText(t), time:parseTimeText(t), bring:detectBring(t), notes:stripWa(t).trim(), link};
 }
 
 /* ---------- rapor OCR parser ---------- */
@@ -694,7 +715,7 @@ function badges(k) {
 function agendaItem(a) {
   const T = TYPES[a.type] || TYPES.info; const [cc, ct] = a.date ? countdown(a.date) : ['chip gray', L('Tanpa tanggal', 'No date')];
   return `<div class="item ${a.done ? 'done' : ''}"><button class="check ${a.done ? 'on' : ''}" onclick="A.toggleDone('${a.id}')">${a.done ? '✓' : ''}</button><div class="emo bg-${T.c}" onclick="A.agendaView('${a.id}')">${a.subject ? subjEmoji(a.subject) : T.e}</div>
-  <div class="grow" onclick="A.agendaView('${a.id}')"><div class="ttl">${esc(a.title || L(T.id, T.en))}</div><div class="meta">${T.e} ${L(T.id, T.en)}${a.subject ? ' · ' + esc(shortSubj(a.subject)) : ''}${a.date ? ' · ' + fmtDate(a.date) : ''}${a.time ? ' ' + a.time : ''}${a.score != null && a.score !== '' ? ' · ⭐ ' + a.score : ''}</div>${(a.bring || []).length ? `<div class="meta">🎒 ${esc(a.bring.join(', '))}</div>` : ''}${a.from ? `<div class="meta" style="color:#B84D7C">📨 ${L('dari', 'from')} ${esc(a.from)}${a._pending ? ' ⏳' : ''}</div>` : ''}</div>${a.done ? '' : `<span class="${cc}">${ct}</span>`}</div>`;
+  <div class="grow" onclick="A.agendaView('${a.id}')"><div class="ttl ttl2">${esc(showTitle(a) || L(T.id, T.en))}</div><div class="meta">${T.e} ${L(T.id, T.en)}${a.subject ? ' · ' + esc(shortSubj(a.subject)) : ''}${a.date ? ' · ' + fmtDate(a.date) : ''}${a.time ? ' ' + a.time : ''}${a.score != null && a.score !== '' ? ' · ⭐ ' + a.score : ''}</div>${(a.bring || []).length ? `<div class="meta">🎒 ${esc(a.bring.join(', '))}</div>` : ''}${a.from ? `<div class="meta" style="color:#B84D7C">📨 ${L('dari', 'from')} ${esc(a.from)}${a._pending ? ' ⏳' : ''}</div>` : ''}</div>${a.done ? '' : `<span class="${cc}">${ct}</span>`}</div>`;
 }
 
 /* ---------- SCHOOL ---------- */
@@ -1023,15 +1044,17 @@ const A = {
   },
   agendaView(id) {
     const a = kid().agenda.find(x => x.id === id); if (!a) return; const T = TYPES[a.type] || TYPES.info;
-    openSheet(`<div class="row"><div class="emo bg-${T.c}" style="width:56px;height:56px;font-size:30px">${a.subject ? subjEmoji(a.subject) : T.e}</div><div class="grow"><div class="ttl" style="font-size:18px">${esc(a.title)}</div><div class="meta">${T.e} ${L(T.id, T.en)}${a.subject ? ' · ' + esc(a.subject) : ''}</div></div></div>
+    openSheet(`<div class="row"><div class="emo bg-${T.c}" style="width:56px;height:56px;font-size:30px">${a.subject ? subjEmoji(a.subject) : T.e}</div><div class="grow"><div class="ttl" style="font-size:18px">${esc(showTitle(a))}</div><div class="meta">${T.e} ${L(T.id, T.en)}${a.subject ? ' · ' + esc(a.subject) : ''}</div></div></div>
     <div class="info mt"><div><small>📅 ${L('Tanggal', 'Date')}</small><b>${a.date ? fmtDate(a.date, true) : '-'}</b></div><div><small>🕒 ${L('Jam', 'Time')}</small><b>${a.time || '-'}</b></div>${(a.bring || []).length ? `<div style="grid-column:1/-1"><small>🎒 ${L('Bawa', 'Bring')}</small><b>${esc(a.bring.join(', '))}</b></div>` : ''}${a.score != null && a.score !== '' ? `<div><small>⭐ ${L('Nilai', 'Score')}</small><b>${a.score} / ${a.max || 100}</b></div>` : ''}</div>
     ${a.link ? `<p><a href="${esc(a.link)}" target="_blank" rel="noopener">🔗 ${L('Buka link', 'Open link')}</a></p>` : ''}${a.notes ? `<div class="card" style="margin:12px 0;white-space:pre-wrap;font-size:14px">${esc(a.notes)}</div>` : ''}
     ${a.date ? `<div class="b8 small muted mt">📅 ${L('Pasang pengingat di kalender HP', 'Add a reminder to the phone calendar')}</div><div class="grid2 mt"><a class="btn ghost sm" href="${gcalUrl(a)}" target="_blank" rel="noopener">Google Calendar</a><button class="btn ghost sm" onclick="A.ics('${a.id}')">${L('Kalender iPhone (.ics)', 'iPhone Calendar (.ics)')}</button></div>` : ''}
     ${a.from ? `<div class="hint">📨 ${L('Ditambahkan oleh', 'Added by')} <b>${esc(a.from)}</b>${a._pending ? ' · ⏳ ' + L('menunggu HP anak tersinkron', 'waiting for child’s phone to sync') : ''}</div>` : ''}
-    ${isParent() ? (a.from ? `<div class="grid2 mt2"><button class="btn soft" onclick="A.agendaForm('${a.id}')">✏️ ${L('Ubah', 'Edit')}</button><button class="btn danger" onclick="A.agendaDel('${a.id}')">🗑️ ${L('Hapus', 'Delete')}</button></div>` : `<div class="hint">👀 ${L('Dibuat oleh anak — diubah dari HP anak.', 'Created by the child — edit on the child’s phone.')}</div>`) : `<div class="grid2 mt2"><button class="btn ${a.done ? 'ghost' : 'mint'}" onclick="A.toggleDone('${a.id}')">${a.done ? '↩️ ' + L('Belum selesai', 'Not done') : '✅ ' + L('Selesai', 'Done')}</button><button class="btn soft" onclick="A.agendaForm('${a.id}')">✏️ ${L('Ubah', 'Edit')}</button></div>`}`, '');
+    ${isParent() ? (a.from ? `<button class="btn ${a.done ? 'ghost' : 'mint'} block mt2" onclick="A.toggleDone('${a.id}')">${a.done ? '↩️ ' + L('Belum selesai', 'Not done') : '✅ ' + L('Selesai', 'Done')}</button><div class="grid2 mt2"><button class="btn soft" onclick="A.agendaForm('${a.id}')">✏️ ${L('Ubah', 'Edit')}</button><button class="btn danger" onclick="A.agendaDel('${a.id}')">🗑️ ${L('Hapus', 'Delete')}</button></div>` : `<div class="hint">👀 ${L('Dibuat oleh anak — diubah dari HP anak.', 'Created by the child — edit on the child’s phone.')}</div>`) : `<div class="grid2 mt2"><button class="btn ${a.done ? 'ghost' : 'mint'}" onclick="A.toggleDone('${a.id}')">${a.done ? '↩️ ' + L('Belum selesai', 'Not done') : '✅ ' + L('Selesai', 'Done')}</button><button class="btn soft" onclick="A.agendaForm('${a.id}')">✏️ ${L('Ubah', 'Edit')}</button></div>`}`, '');
   },
   toggleDone(id) {
-    const k = kid(); const a = k.agenda.find(x => x.id === id); a.done = !a.done; save(); closeSheet(); render();
+    const k = kid(); const a = k.agenda.find(x => x.id === id);
+    if (isParent()) { if (!a || !a.from) return toast(parentRO()); closeSheet(); return parentSend('agenda', {id, done:!a.done}, 'edit'); }
+    a.done = !a.done; save(); closeSheet(); render();
     if (a.done) { toast(['🎉', '🌟', '💪', '🚀'][Math.floor(Math.random() * 4)] + ' ' + L('Hebat, selesai!', 'Great job!')); if (a.type === 'exam' && (a.score == null || a.score === '')) setTimeout(() => A.scoreAsk(id), 600); }
   },
   scoreAsk(id) {
@@ -1671,7 +1694,7 @@ A.leaveFamily = function () {
   openSheet(`<p class="b8">${L('Yakin memutuskan HP ini dari keluarga?', 'Disconnect this phone from the family?')}</p><button class="btn danger block" onclick="S.family=null;U.tab='home';persist();closeSheet();render();toast('🔌 ${L('Terputus', 'Disconnected')}')">${L('Ya, putuskan', 'Yes, disconnect')}</button><button class="btn ghost block mt" onclick="A.family()">${L('Batal', 'Cancel')}</button>`, '🔌');
 };
 /* tindakan yang tidak untuk orang tua (dilakukan anak di HP-nya) */
-['toggleDone','mood','moodNote','check','snackForm','snackSave','snackDel','pocketForm','pocketSave','goalForm','goalSave','goalDel','deposit','saveRest','saveRestTo','profileForm','profileSave','delKid','reportDel','achDel','classDel','addCustom','delCustom','scoreAsk','scoreSave','saveKid','restore','depForm','depSave','depDel','mealMark','restForm','restSave','restCarry'].forEach(n => {
+['mood','moodNote','check','snackForm','snackSave','snackDel','pocketForm','pocketSave','goalForm','goalSave','goalDel','deposit','saveRest','saveRestTo','profileForm','profileSave','delKid','reportDel','achDel','classDel','addCustom','delCustom','scoreAsk','scoreSave','saveKid','restore','depForm','depSave','depDel','mealMark','restForm','restSave','restCarry'].forEach(n => {
   const f = A[n]; if (!f) return; A[n] = function (...a) { if (isParent()) return toast(parentRO()); return f.apply(this, a); };
 });
 
